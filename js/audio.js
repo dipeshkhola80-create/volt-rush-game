@@ -1,7 +1,7 @@
-// VOLT RUSH audio: sample-based playback using locally bundled CC0 .ogg/.mp3 assets
-// (seamless engine loop, dual-tone horn, crash impact).
-// Menu background music only plays on the main menu (never during driving).
-// Zero procedural oscillator synthesis. Audio only starts after a user gesture.
+// VOLT RUSH audio: restores the original procedural cross-plane V8 engine synthesizer
+// (body, roar, sub, lope, and soft exhaust air/burble) with road/wind ambience omitted
+// so driving stays clean. Menu music plays strictly on the main menu (never during driving).
+// Horn and crash impacts use locally bundled .ogg/.mp3 assets. Playgama storage compliant.
 import { playgama } from './playgama.js';
 
 export const AudioState = Object.freeze({
@@ -13,9 +13,8 @@ export const AudioState = Object.freeze({
 });
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const STOP_TC = 0.015;
-const MASTER = 1.0;
-const ENGINE_REF_RPM = 4800; // Pitch reference keeping dual-layer race-car roar deep and thunderous
+const STOP_TC = 0.012; // seconds: time constant of the stop fade (-60 dB in ~85 ms, click-free)
+const MASTER = 0.78;
 
 function pickAudioExt() {
   if (typeof document === 'undefined') return 'ogg';
@@ -24,12 +23,7 @@ function pickAudioExt() {
   return 'mp3';
 }
 
-const ASSET_NAMES = [
-  'engine-loop',
-  'horn-loop',
-  'crash-hit',
-];
-
+const ASSET_NAMES = ['horn-loop', 'crash-hit'];
 const MENU_MUSIC_URL = './assets/audio/menu-music.mp3';
 const MENU_MUSIC_VOL = 0.42;
 
@@ -46,15 +40,66 @@ function writePref(key, value) {
   try { localStorage.setItem(key, String(value)); } catch { /* ignore */ }
 }
 
+// Original V8 periodic wave: fundamental = crank frequency (rpm / 120).
+// Harmonic 8 is the firing order, half-orders add cross-plane lope/burble, upper harmonics roll off smoothly.
+function engineWave(c) {
+  const N = 64;
+  const re = new Float32Array(N + 1);
+  const im = new Float32Array(N + 1);
+  for (let n = 4; n <= N; n++) {
+    let a;
+    if (n === 8) a = 0.6;
+    else if (n % 8 === 0) a = 1 / Math.pow(n / 8, 0.8);
+    else if (n % 4 === 0) a = 0.32 / Math.pow(n / 4, 0.9);
+    else if (n % 2 === 0) a = 0.11;
+    else a = 0.06;
+    a /= 1 + n / 42;
+    const ph = (n * n * 0.7391) % (Math.PI * 2);
+    re[n] = a * Math.cos(ph);
+    im[n] = a * Math.sin(ph);
+  }
+  return c.createPeriodicWave(re, im);
+}
+
+function softCurve(k = 1.5) {
+  const n = 1024;
+  const cv = new Float32Array(n);
+  const d = Math.tanh(k);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1;
+    cv[i] = Math.tanh(k * x) / d;
+  }
+  return cv;
+}
+
+function pinkBuffer(c, seconds) {
+  const len = Math.floor(c.sampleRate * seconds);
+  const b = c.createBuffer(1, len, c.sampleRate);
+  const d = b.getChannelData(0);
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + w * 0.0555179;
+    b1 = 0.99332 * b1 + w * 0.0750759;
+    b2 = 0.96900 * b2 + w * 0.1538520;
+    b3 = 0.86650 * b3 + w * 0.3104856;
+    b4 = 0.55000 * b4 + w * 0.5329522;
+    b5 = -0.7616 * b5 - w * 0.0168980;
+    d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
+    b6 = w * 0.115926;
+  }
+  return b;
+}
+
 export class EngineAudio {
   constructor(opts = {}) {
     this.ctx = null;
     this.nodes = null;
+    this.noiseBuf = null;
     this.ready = false;
     this.assetsLoaded = false;
     this.assetsPromise = null;
     this.buffers = new Map();
-    this.sources = null;
     this.menuAudio = null;
     this.ext = pickAudioExt();
 
@@ -140,11 +185,11 @@ export class EngineAudio {
     out.connect(c.destination);
 
     const comp = c.createDynamicsCompressor();
-    comp.threshold.value = -3;
+    comp.threshold.value = -12;
     comp.knee.value = 10;
-    comp.ratio.value = 3.2;
-    comp.attack.value = 0.008;
-    comp.release.value = 0.12;
+    comp.ratio.value = 8;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.16;
     comp.connect(out);
 
     const gate = c.createGain();
@@ -156,18 +201,77 @@ export class EngineAudio {
     hornBus.connect(gate);
 
     const sfxBus = c.createGain();
-    sfxBus.gain.value = 0.85;
+    sfxBus.gain.value = 0.9;
     sfxBus.connect(comp);
 
-    const duck = c.createGain();
-    duck.gain.value = 1;
-    duck.connect(gate);
+    // Original tone shaping for phones and headphones
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 48; hp.Q.value = 0.6;
+    const warm = c.createBiquadFilter(); warm.type = 'lowshelf'; warm.frequency.value = 170; warm.gain.value = 3.5;
+    const dip = c.createBiquadFilter(); dip.type = 'peaking'; dip.frequency.value = 2600; dip.Q.value = 0.8; dip.gain.value = -4;
+    const top = c.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 5200; top.Q.value = 0.5;
+    const duck = c.createGain(); duck.gain.value = 1;
+    hp.connect(warm); warm.connect(dip); dip.connect(top); top.connect(duck); duck.connect(gate);
 
-    const engineG = c.createGain(); engineG.gain.value = 0; engineG.connect(duck);
-    const engineBody = c.createBiquadFilter(); engineBody.type = 'lowshelf'; engineBody.frequency.value = 145; engineBody.gain.value = 9.0; engineBody.connect(engineG);
-    const engineLp = c.createBiquadFilter(); engineLp.type = 'lowpass'; engineLp.frequency.value = 900; engineLp.Q.value = 0.5; engineLp.connect(engineBody);
+    const shaper = c.createWaveShaper(); shaper.curve = softCurve(1.5); shaper.oversample = '2x'; shaper.connect(hp);
+    const engineMix = c.createGain(); engineMix.gain.value = 0.2; engineMix.connect(shaper);
 
-    this.nodes = { out, comp, gate, hornBus, sfxBus, duck, engineG, engineBody, engineLp };
+    const burbleBus = c.createGain(); burbleBus.gain.value = 1;
+    const burbleLp = c.createBiquadFilter(); burbleLp.type = 'lowpass'; burbleLp.frequency.value = 850;
+    burbleBus.connect(burbleLp); burbleLp.connect(hp);
+
+    const wave = engineWave(c);
+    const noiseBuf = this.noiseBuf = pinkBuffer(c, 3);
+    const osc = (freq, detune) => {
+      const o = c.createOscillator();
+      o.setPeriodicWave(wave);
+      o.frequency.value = freq;
+      o.detune.value = detune;
+      o.start();
+      return o;
+    };
+    const noise = () => {
+      const s = c.createBufferSource();
+      s.buffer = noiseBuf;
+      s.loop = true;
+      s.start(0, Math.random() * 2.5);
+      return s;
+    };
+    const filt = (type, f, q) => {
+      const b = c.createBiquadFilter();
+      b.type = type;
+      b.frequency.value = f;
+      b.Q.value = q;
+      return b;
+    };
+    const gain = (v = 0) => {
+      const g = c.createGain();
+      g.gain.value = v;
+      return g;
+    };
+
+    // body: deep, round, always present
+    const body = osc(7.5, 0), bodyLp = filt('lowpass', 320, 0.7), bodyG = gain();
+    body.connect(bodyLp); bodyLp.connect(bodyG); bodyG.connect(engineMix);
+    // roar: slightly detuned second voice through a moving band-pass
+    const roar = osc(7.5, 9), roarBp = filt('bandpass', 700, 0.7), roarG = gain();
+    roar.connect(roarBp); roarBp.connect(roarG); roarG.connect(engineMix);
+    // sub: second-order sine for chest weight
+    const sub = c.createOscillator(); sub.type = 'sine'; sub.frequency.value = 30;
+    const subG = gain(); sub.connect(subG); subG.connect(engineMix); sub.start();
+    // lope: slow amplitude wobble at idle that melts away as rpm climbs
+    const lope = c.createOscillator(); lope.type = 'sine'; lope.frequency.value = 7.5;
+    const lopeD = gain(); lope.connect(lopeD); lopeD.connect(bodyG.gain); lope.start();
+    // subtle intake/exhaust texture (no road/wind background noise)
+    const air = noise(), airBp = filt('bandpass', 400, 0.6), airG = gain();
+    air.connect(airBp); airBp.connect(airG); airG.connect(engineMix);
+    const rasp = noise(), raspBp = filt('bandpass', 1500, 0.6), raspG = gain();
+    rasp.connect(raspBp); raspBp.connect(raspG); raspG.connect(engineMix);
+
+    this.nodes = {
+      out, comp, gate, hornBus, sfxBus, duck, engineMix, burbleBus,
+      body, roar, sub, lope, bodyLp, roarBp, bodyG, roarG, subG, lopeD,
+      airBp, airG, raspBp, raspG,
+    };
   }
 
   _loadAssets() {
@@ -192,63 +296,8 @@ export class EngineAudio {
     ).then(() => {
       this.assetsLoaded = true;
       this.assetsPromise = null;
-      if (this.state === AudioState.PLAYING) {
-        this._ensureLoopSources();
-      }
     });
     return this.assetsPromise;
-  }
-
-  _findEngineLoopWindow(buf) {
-    if (!buf || buf.duration < 0.6 || typeof buf.getChannelData !== 'function') {
-      return { start: 0, end: buf ? buf.duration : 0 };
-    }
-    const sr = buf.sampleRate || 44100;
-    const data = buf.getChannelData(0);
-    const n = data.length;
-    // OGG Vorbis is gapless and our asset is already phase-locked & equal-power crossfaded.
-    if (this.ext === 'ogg' && Math.abs(data[0] - data[n - 1]) < 0.04) {
-      return { start: 0, end: buf.duration };
-    }
-    // MP3 fallback: skip encoder padding and phase-match end to start via short correlation.
-    const startIdx = Math.min(n - 1, Math.round(sr * 0.06));
-    const probe = Math.min(Math.round(sr * 0.03), Math.floor(n / 8));
-    const expectedLen = Math.round(sr * 1.7728);
-    const searchLo = Math.max(startIdx + Math.round(sr * 0.8), startIdx + expectedLen - Math.round(sr * 0.08));
-    const searchHi = Math.min(n - probe - 1, startIdx + expectedLen + Math.round(sr * 0.08));
-    let bestEnd = Math.min(n - 1, startIdx + expectedLen);
-    let bestScore = -Infinity;
-    for (let e = searchLo; e <= searchHi; e += 1) {
-      let s = 0;
-      for (let k = 0; k < probe; k += 4) {
-        s += data[startIdx + k] * data[e + k];
-      }
-      if (s > bestScore) {
-        bestScore = s;
-        bestEnd = e;
-      }
-    }
-    if (bestEnd <= startIdx + Math.round(sr * 0.5)) {
-      return { start: 0, end: buf.duration };
-    }
-    return { start: startIdx / sr, end: bestEnd / sr };
-  }
-
-  _ensureLoopSources() {
-    if (!this.ctx || !this.nodes || this.sources) return;
-    const buf = this.buffers.get('engine-loop');
-    if (!buf) return;
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    const win = this._findEngineLoopWindow(buf);
-    if (win.end > win.start) {
-      src.loopStart = win.start;
-      src.loopEnd = win.end;
-    }
-    src.connect(this.nodes.engineLp);
-    src.start(0, win.start);
-    this.sources = { engine: src };
   }
 
   _ensureMenuAudio() {
@@ -259,7 +308,6 @@ export class EngineAudio {
       a.preload = 'auto';
       a.volume = MENU_MUSIC_VOL;
       a.muted = this.effectivelyMuted;
-      // Never allow menu music to play outside MENU (e.g., OS media resume during driving).
       a.addEventListener('play', () => {
         if (this.state !== AudioState.MENU || this.effectivelyMuted) {
           this._stopMenuMusic();
@@ -294,16 +342,6 @@ export class EngineAudio {
       this.menuAudio.pause();
       this.menuAudio.currentTime = 0;
     } catch { /* ignore */ }
-  }
-
-  _stopLoopSources() {
-    if (!this.sources) return;
-    for (const s of Object.values(this.sources)) {
-      if (s) {
-        try { s.stop(); s.disconnect(); } catch { /* ignore */ }
-      }
-    }
-    this.sources = null;
   }
 
   setState(next) {
@@ -343,7 +381,6 @@ export class EngineAudio {
     const now = c.currentTime;
     this.wake();
     if (!this.assetsLoaded && !this.assetsPromise) this._loadAssets();
-    this._ensureLoopSources();
     this.killOneShots();
     if (opts.fresh || this.lastGear === null) this.resetEngineState();
     this.applyParams(this.idle, 0, 1, 0, true);
@@ -351,7 +388,7 @@ export class EngineAudio {
     n.duck.gain.setValueAtTime(1, now);
     n.gate.gain.cancelScheduledValues(now);
     n.gate.gain.setValueAtTime(Math.min(n.gate.gain.value, 0.02), now);
-    n.gate.gain.linearRampToValueAtTime(1, now + (opts.fresh ? 0.4 : 0.2));
+    n.gate.gain.linearRampToValueAtTime(1, now + (opts.fresh ? 0.45 : 0.25));
     return true;
   }
 
@@ -376,7 +413,6 @@ export class EngineAudio {
     const now = this.ctx.currentTime;
     n.gate.gain.cancelScheduledValues(now);
     n.gate.gain.setValueAtTime(0, now);
-    this._stopLoopSources();
     this.killOneShots();
     if (this.suspendWhenIdle && !this.offline && this.ctx.state === 'running') {
       this.ctx.suspend().catch(() => {});
@@ -477,7 +513,6 @@ export class EngineAudio {
   }
 
   playRemoteHorn(_durationSec = 0.45, _gainScale = 0.42) {
-    // Keep driving audio clean: no automatic remote background horns.
     return false;
   }
 
@@ -510,7 +545,6 @@ export class EngineAudio {
       this.lastResume = now;
       this.wake();
     }
-    if (!this.sources && this.assetsLoaded) this._ensureLoopSources();
     rpm = clamp(Number.isFinite(rpm) ? rpm : this.idle, this.idle * 0.8, this.redline * 1.1);
     throttle = clamp(Number.isFinite(throttle) ? throttle : 0, 0, 1);
     const speed = extra.speed || 0;
@@ -521,7 +555,7 @@ export class EngineAudio {
     return true;
   }
 
-  applyParams(rpm, thr, gear, speed, immediate) {
+  applyParams(rpm, thr, gear, _speed, immediate) {
     const n = this.nodes;
     const now = this.ctx.currentTime;
     const set = (p, v, tc) => {
@@ -530,30 +564,99 @@ export class EngineAudio {
     };
     const rpmN = clamp((rpm - this.idle) / (this.redline - this.idle), 0, 1.1);
     const r = Math.min(rpmN, 1);
-    const load = gear === 0 ? 0.52 : 0.58 + 0.42 * thr;
-    const drive = clamp(0.35 * r + 0.65 * thr * (0.50 + 0.50 * r), 0, 1);
-    set(n.engineG.gain, (0.72 + 0.68 * drive) * (0.82 + 0.18 * load), 0.065);
-    set(n.engineLp.frequency, 520 + r * 780 + thr * 300, 0.065);
-    if (this.sources?.engine) {
-      const rate = clamp(rpm / ENGINE_REF_RPM, 0.46, 1.52);
-      set(this.sources.engine.playbackRate, rate, 0.045);
-    }
+    const load = gear === 0 ? 0.3 : 0.38 + 0.62 * thr;
+    const lowGear = gear > 0 ? (6 - gear) / 5 : 0;
+    const drive = clamp(0.3 * r + 0.7 * thr * (0.45 + 0.55 * r), 0, 1);
+    set(n.engineMix.gain, 0.17 + 0.83 * drive, 0.08);
+    const fc = rpm / 120;
+    set(n.body.frequency, fc, 0.03);
+    set(n.roar.frequency, fc, 0.03);
+    set(n.sub.frequency, Math.max(26, rpm / 30), 0.04);
+    set(n.lope.frequency, fc, 0.05);
+    set(n.lopeD.gain, 0.2 * clamp(1 - (rpm - this.idle) / 1400, 0, 1) * (0.5 + 0.5 * (1 - thr)), 0.08);
+    set(n.bodyG.gain, (0.34 - 0.12 * r) * (0.5 + 0.5 * load), 0.06);
+    set(n.bodyLp.frequency, 430 + r * 1500 + thr * 500, 0.06);
+    set(n.roarG.gain, Math.pow(r, 1.15) * (0.1 + 0.9 * thr) * (0.7 + 0.15 * lowGear), 0.07);
+    set(n.roarBp.frequency, 520 + r * 1900, 0.07);
+    set(n.subG.gain, (0.07 + 0.08 * r) * (0.45 + 0.55 * load), 0.08);
+    set(n.airG.gain, 0.012 + 0.07 * thr * (0.3 + r), 0.09);
+    set(n.airBp.frequency, 260 + r * 900, 0.1);
+    set(n.raspG.gain, 0.045 * thr * r * r, 0.09);
+    set(n.raspBp.frequency, 1100 + r * 900, 0.1);
   }
 
-  events(_rpm, _thr, gear, _speed, now) {
+  events(rpm, thr, gear, speed, now) {
     const n = this.nodes;
+    const rpmN = clamp((rpm - this.idle) / (this.redline - this.idle), 0, 1);
+    if (this.lastThrottle - thr > 0.35 && rpm > 3000 && speed > 6) {
+      this.burbleBudget = 2 + Math.round(rpmN * 4);
+      this.liftTime = now;
+      this.nextBurble = now + 0.06;
+    }
+    if (this.burbleBudget > 0) {
+      if (thr > 0.15 || rpm < 2400 || now - this.liftTime > 1.6) this.burbleBudget = 0;
+      else if (now >= this.nextBurble) {
+        this.burble(0.35 + 0.65 * rpmN);
+        this.burbleBudget--;
+        this.nextBurble = now + 0.1 + Math.random() * 0.25;
+      }
+    }
     if (this.lastGear !== null && gear !== this.lastGear && gear > 0 && this.lastGear > 0) {
       const up = gear > this.lastGear;
       n.duck.gain.cancelScheduledValues(now);
-      n.duck.gain.setTargetAtTime(up ? 0.72 : 0.85, now, 0.012);
-      n.duck.gain.setTargetAtTime(1, now + 0.08, 0.06);
+      n.duck.gain.setTargetAtTime(up ? 0.5 : 0.7, now, 0.012);
+      n.duck.gain.setTargetAtTime(1, now + 0.09, 0.07);
+      if (!up && rpm > 2500) {
+        this.burbleBudget = Math.max(this.burbleBudget, 2);
+        this.liftTime = now;
+        this.nextBurble = now + 0.05;
+      } else if (up && thr > 0.5) {
+        this.burble(0.3 + 0.4 * rpmN);
+      }
     }
+  }
+
+  burble(level = 1) {
+    if (!this.ready || this.state !== AudioState.PLAYING || !this.noiseBuf) return;
+    const c = this.ctx;
+    const n = this.nodes;
+    const t = c.currentTime;
+    const bus = n.burbleBus;
+    const o = c.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(75 + Math.random() * 45, t);
+    o.frequency.exponentialRampToValueAtTime(36, t + 0.13);
+    const og = c.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.2 * level, t + 0.01);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    const s = c.createBufferSource();
+    s.buffer = this.noiseBuf;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 170 + Math.random() * 250;
+    bp.Q.value = 1.4;
+    const sg = c.createGain();
+    sg.gain.setValueAtTime(0.0001, t);
+    sg.gain.exponentialRampToValueAtTime(0.9 * level, t + 0.006);
+    sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    o.connect(og); og.connect(bus);
+    s.connect(bp); bp.connect(sg); sg.connect(bus);
+    const done = () => {
+      this.oneShots.delete(o);
+      this.oneShots.delete(s);
+      try { og.disconnect(); sg.disconnect(); bp.disconnect(); } catch { /* ignore */ }
+    };
+    o.onended = done;
+    this.oneShots.add(o);
+    this.oneShots.add(s);
+    o.start(t); o.stop(t + 0.18);
+    s.start(t, Math.random() * 2); s.stop(t + 0.14);
   }
 
   dispose() {
     clearTimeout(this.idleTimer);
     this._stopMenuMusic();
-    this._stopLoopSources();
     this.killOneShots();
     this.state = AudioState.MENU;
     if (this.ctx) this.ctx.close().catch(() => {});
