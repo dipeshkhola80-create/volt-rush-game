@@ -1,0 +1,8 @@
+{
+  "name": "Remix VOLT RUSH",
+  "description": "3D highway driving game with career mode, free drive, traffic AI, camera modes, and procedural V8 audio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

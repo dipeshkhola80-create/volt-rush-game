@@ -1,0 +1,24 @@
+{
+  "platforms": {},
+  "advertisement": {
+    "minimumDelayBetweenInterstitial": 60,
+    "interstitial": {
+      "disable": false,
+      "placements": [
+        { "id": "run_end" },
+        { "id": "level_complete" }
+      ]
+    },
+    "rewarded": {
+      "disable": false,
+      "placements": [
+        { "id": "revive" }
+      ]
+    }
+  },
+  "payments": [],
+  "leaderboards": [
+    { "id": "longest_distance" }
+  ],
+  "achievements": []
+}

@@ -1,0 +1,267 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Room",
+      "description": "A VOLT RUSH online multiplayer highway room identified by a 6-character code.",
+      "type": "object",
+      "properties": {
+        "hostUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room creator.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostName": {
+          "type": "string",
+          "description": "Public display name of the host racer.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "mode": {
+          "type": "string",
+          "description": "Room game mode (race or free drive together).",
+          "enum": ["race", "free"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status of the room.",
+          "enum": ["waiting", "racing", "finished"]
+        },
+        "weather": {
+          "type": "string",
+          "description": "Environment weather preset for the room.",
+          "enum": ["Clear", "Sunset", "Night", "Rain", "Fog"]
+        },
+        "density": {
+          "type": "number",
+          "description": "Traffic density level (0 = low, 1 = medium, 2 = high)."
+        },
+        "targetDistance": {
+          "type": "number",
+          "description": "Race distance in metres (500 to 20000; 0 allowed for free drive)."
+        },
+        "maxPlayers": {
+          "type": "number",
+          "description": "Maximum allowed players in the room (2 to 6)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the room was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest room change."
+        }
+      },
+      "required": [
+        "hostUid",
+        "hostName",
+        "mode",
+        "status",
+        "weather",
+        "density",
+        "targetDistance",
+        "maxPlayers",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomPlayer": {
+      "title": "RoomPlayer",
+      "description": "Real-time driving state for a racer inside a multiplayer room (no PII stored).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player (matches document ID).",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Parent room code (matches path roomId).",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Public gamer tag shown above the car and on standings.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Optional HTTPS profile picture URL (empty string for guests).",
+          "maxLength": 500,
+          "pattern": "^(https://.*)?$"
+        },
+        "color": {
+          "type": "number",
+          "description": "24-bit RGB hex integer for the player's car paint."
+        },
+        "x": {
+          "type": "number",
+          "description": "Lateral road position in metres (-8 to 8)."
+        },
+        "latV": {
+          "type": "number",
+          "description": "Lateral velocity in m/s (-30 to 30)."
+        },
+        "distance": {
+          "type": "number",
+          "description": "Total highway distance travelled in metres (-100 to 100000)."
+        },
+        "speed": {
+          "type": "number",
+          "description": "Forward speed in m/s (-20 to 120)."
+        },
+        "steer": {
+          "type": "number",
+          "description": "Normalized steering input (-1 to 1)."
+        },
+        "brake": {
+          "type": "number",
+          "description": "Normalized brake input (0 to 1)."
+        },
+        "finished": {
+          "type": "boolean",
+          "description": "Whether the racer has crossed the finish line."
+        },
+        "finishTimeMs": {
+          "type": "number",
+          "description": "Elapsed finish time in milliseconds (0 while still racing)."
+        },
+        "hornSeq": {
+          "type": "number",
+          "description": "Monotonic horn event counter incremented once per horn press."
+        },
+        "hornMs": {
+          "type": "number",
+          "description": "Approximate horn duration hint in milliseconds (0..2000)."
+        },
+        "carId": {
+          "type": "string",
+          "description": "Catalog ID of the player's selected vehicle.",
+          "maxLength": 24,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "paintId": {
+          "type": "string",
+          "description": "Selected paint color ID.",
+          "maxLength": 24,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "finishId": {
+          "type": "string",
+          "description": "Selected paint finish ID.",
+          "maxLength": 20,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "wheelId": {
+          "type": "string",
+          "description": "Selected wheel style ID.",
+          "maxLength": 20,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "spoilerId": {
+          "type": "string",
+          "description": "Selected spoiler style ID.",
+          "maxLength": 20,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "bodyKitId": {
+          "type": "string",
+          "description": "Selected body kit ID.",
+          "maxLength": 20,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "tintId": {
+          "type": "string",
+          "description": "Selected window tint ID.",
+          "maxLength": 20,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest telemetry update."
+        }
+      },
+      "required": [
+        "uid",
+        "roomId",
+        "name",
+        "avatarUrl",
+        "color",
+        "x",
+        "latV",
+        "distance",
+        "speed",
+        "steer",
+        "brake",
+        "finished",
+        "finishTimeMs",
+        "hornSeq",
+        "hornMs",
+        "carId",
+        "paintId",
+        "finishId",
+        "wheelId",
+        "spoilerId",
+        "bodyKitId",
+        "tintId",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Player garage, VC currency balance, upgrades, visual unlocks, and career progress.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "credits": { "type": "number", "description": "Non-negative VOLT CREDITS balance." },
+        "ownedCars": { "type": "array", "description": "Unlocked catalog vehicle IDs." },
+        "selectedCarId": { "type": "string", "maxLength": 24, "pattern": "^[a-z0-9\\-]+$" },
+        "upgrades": { "type": "object", "description": "Per-car upgrade levels map." },
+        "customizations": { "type": "object", "description": "Per-car visual customization map." },
+        "ownedVisuals": { "type": "object", "description": "Unlocked visual item IDs by slot." },
+        "unlockedLevel": { "type": "number", "description": "Highest unlocked career level (1..10)." },
+        "completedLevels": { "type": "array", "description": "Completed level indices (0..9)." },
+        "daily": { "type": "object", "description": "Daily challenge claim state." },
+        "stats": { "type": "object", "description": "Lifetime career statistics." },
+        "updatedAt": { "type": "number", "description": "Client timestamp in ms for profile merge." }
+      },
+      "required": [
+        "uid",
+        "credits",
+        "ownedCars",
+        "selectedCarId",
+        "upgrades",
+        "customizations",
+        "ownedVisuals",
+        "unlockedLevel",
+        "completedLevels",
+        "daily",
+        "stats",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Multiplayer highway rooms looked up directly by 6-character code."
+    },
+    "/rooms/{roomId}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/RoomPlayer" },
+      "description": "Live per-player telemetry inside a multiplayer room; each player writes only their own document."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only player garage, economy, upgrades, customization, and career profile."
+    }
+  }
+}

@@ -1,0 +1,209 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared hardened primitives ----
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    // Supports Firebase Anonymous guest auth and verified CrazyGames custom-token auth (no Google popup required).
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidRoomId(id) {
+      return id is string && id.size() == 6 && id.matches('^[A-Z0-9]{6}$');
+    }
+    function roomRef(roomId) {
+      return /databases/$(database)/documents/rooms/$(roomId);
+    }
+
+    // ---- Room validation blueprint ----
+    function isValidRoom(data) {
+      return data.keys().hasAll([
+          'hostUid', 'hostName', 'mode', 'status', 'weather', 'density',
+          'targetDistance', 'maxPlayers', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'hostUid', 'hostName', 'mode', 'status', 'weather', 'density',
+          'targetDistance', 'maxPlayers', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.hostUid)
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 32
+        && data.mode is string && data.mode in ['race', 'free']
+        && data.status is string && data.status in ['waiting', 'racing', 'finished']
+        && data.weather is string && data.weather in ['Clear', 'Sunset', 'Night', 'Rain', 'Fog']
+        && data.density is number && data.density >= 0 && data.density <= 2
+        && data.targetDistance is number && data.targetDistance >= 0 && data.targetDistance <= 20000
+        && data.maxPlayers is number && data.maxPlayers >= 2 && data.maxPlayers <= 6
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isToken(s, maxLen) {
+      return s is string && s.size() >= 1 && s.size() <= maxLen && s.matches('^[a-z0-9\\-]+$');
+    }
+
+    // ---- RoomPlayer validation blueprint ----
+    function isValidPlayer(data, roomId, playerId) {
+      return data.keys().hasAll([
+          'uid', 'roomId', 'name', 'avatarUrl', 'color', 'x', 'latV', 'distance',
+          'speed', 'steer', 'brake', 'finished', 'finishTimeMs', 'hornSeq', 'hornMs',
+          'carId', 'paintId', 'finishId', 'wheelId', 'spoilerId', 'bodyKitId', 'tintId', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'roomId', 'name', 'avatarUrl', 'color', 'x', 'latV', 'distance',
+          'speed', 'steer', 'brake', 'finished', 'finishTimeMs', 'hornSeq', 'hornMs',
+          'carId', 'paintId', 'finishId', 'wheelId', 'spoilerId', 'bodyKitId', 'tintId', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == playerId && isValidId(data.uid)
+        && data.roomId is string && data.roomId == roomId && isValidRoomId(data.roomId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 32
+        && data.avatarUrl is string && data.avatarUrl.size() <= 500
+        && (data.avatarUrl == '' || data.avatarUrl.matches('^https://.*'))
+        && data.color is number && data.color >= 0 && data.color <= 16777215
+        && data.x is number && data.x >= -8 && data.x <= 8
+        && data.latV is number && data.latV >= -30 && data.latV <= 30
+        && data.distance is number && data.distance >= -100 && data.distance <= 100000
+        && data.speed is number && data.speed >= -20 && data.speed <= 120
+        && data.steer is number && data.steer >= -1 && data.steer <= 1
+        && data.brake is number && data.brake >= 0 && data.brake <= 1
+        && data.finished is bool
+        && data.finishTimeMs is number && data.finishTimeMs >= 0 && data.finishTimeMs <= 3600000
+        && data.hornSeq is number && data.hornSeq >= 0 && data.hornSeq <= 1000000
+        && data.hornMs is number && data.hornMs >= 0 && data.hornMs <= 2000
+        && isToken(data.carId, 24)
+        && isToken(data.paintId, 24)
+        && isToken(data.finishId, 20)
+        && isToken(data.wheelId, 20)
+        && isToken(data.spoilerId, 20)
+        && isToken(data.bodyKitId, 20)
+        && isToken(data.tintId, 20)
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- UserProfile validation blueprint ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'credits', 'ownedCars', 'selectedCarId', 'upgrades', 'customizations',
+          'ownedVisuals', 'unlockedLevel', 'completedLevels', 'daily', 'stats', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'credits', 'ownedCars', 'selectedCarId', 'upgrades', 'customizations',
+          'ownedVisuals', 'unlockedLevel', 'completedLevels', 'daily', 'stats', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.credits is number && data.credits >= 0 && data.credits <= 99999999
+        && data.ownedCars is list && data.ownedCars.size() >= 1 && data.ownedCars.size() <= 10
+        && isToken(data.selectedCarId, 24)
+        && data.upgrades is map && data.upgrades.size() <= 10
+        && data.customizations is map && data.customizations.size() <= 10
+        && data.ownedVisuals is map && data.ownedVisuals.size() <= 10
+        && data.unlockedLevel is number && data.unlockedLevel >= 1 && data.unlockedLevel <= 10
+        && data.completedLevels is list && data.completedLevels.size() <= 10
+        && data.daily is map && data.daily.size() <= 4
+        && data.stats is map && data.stats.size() <= 10
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    // ---- Multiplayer rooms ----
+    match /rooms/{roomId} {
+      // Join/view directly by 6-char room code only; listing all rooms is blocked.
+      allow get: if isSignedIn() && isValidRoomId(roomId);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidRoomId(roomId)
+        && isValidRoom(incoming())
+        && incoming().hostUid == request.auth.uid
+        && incoming().status == 'waiting'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidRoomId(roomId)
+        && isValidRoom(incoming())
+        && existing().hostUid == request.auth.uid
+        && incoming().hostUid == existing().hostUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: host starts session from waiting lobby
+          (existing().status == 'waiting'
+            && incoming().status == 'racing'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          // Action: host updates lobby settings while waiting
+          || (existing().status == 'waiting'
+            && incoming().status == 'waiting'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['mode', 'weather', 'density', 'targetDistance', 'updatedAt']))
+          // Action: host marks race finished (terminal transition from racing)
+          || (existing().status == 'racing'
+            && incoming().status == 'finished'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if isSignedIn()
+        && isValidRoomId(roomId)
+        && existing().hostUid == request.auth.uid;
+
+      // ---- Players inside a room (Master Gate verifies parent room exists and accepts racers) ----
+      match /players/{playerId} {
+        allow get: if isSignedIn()
+          && isValidRoomId(roomId)
+          && isValidId(playerId)
+          && exists(roomRef(roomId));
+
+        allow list: if isSignedIn()
+          && resource.data.roomId == roomId
+          && exists(roomRef(roomId));
+
+        allow create: if isSignedIn()
+          && isValidRoomId(roomId)
+          && isValidId(playerId)
+          && playerId == request.auth.uid
+          && isValidPlayer(incoming(), roomId, playerId)
+          && incoming().finished == false
+          && incoming().finishTimeMs == 0
+          && incoming().updatedAt == request.time
+          && exists(roomRef(roomId))
+          && get(roomRef(roomId)).data.status in ['waiting', 'racing'];
+
+        allow update: if isSignedIn()
+          && isValidRoomId(roomId)
+          && isValidId(playerId)
+          && playerId == request.auth.uid
+          && isValidPlayer(incoming(), roomId, playerId)
+          && incoming().uid == existing().uid
+          && incoming().roomId == existing().roomId
+          && incoming().updatedAt == request.time
+          && (existing().finished == false
+            || (incoming().finished == true && incoming().finishTimeMs == existing().finishTimeMs))
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'avatarUrl', 'color', 'x', 'latV', 'distance', 'speed',
+            'steer', 'brake', 'finished', 'finishTimeMs', 'hornSeq', 'hornMs',
+            'carId', 'paintId', 'finishId', 'wheelId', 'spoilerId', 'bodyKitId', 'tintId', 'updatedAt'
+          ])
+          && exists(roomRef(roomId));
+
+        allow delete: if isSignedIn()
+          && isValidRoomId(roomId)
+          && isValidId(playerId)
+          && playerId == request.auth.uid;
+      }
+    }
+
+    // ---- Owner-only player garage & economy profiles ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+      allow create, update: if isSignedIn()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming(), userId);
+      allow delete: if false;
+    }
+  }
+}

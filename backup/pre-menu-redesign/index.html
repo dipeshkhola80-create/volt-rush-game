@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#05060d" />
+  <title>VOLT RUSH</title>
+  <meta name="description" content="3D highway driving game with career mode, free drive, traffic AI, camera modes, and procedural V8 audio. Game developed by DIPESH YADAV." />
+  <meta property="og:title" content="VOLT RUSH" />
+  <meta property="og:description" content="3D highway driving game with career mode, free drive, traffic AI, camera modes, and procedural V8 audio. Game developed by DIPESH YADAV." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="./style.css" />
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" async></script>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="hud">
+    <div id="levelhud" style="display:none"></div>
+    <div id="spd"><b id="kmh">0</b><span>km/h</span></div>
+    <div id="dist">0.00 km</div>
+    <div id="vc-hud">0 VC</div>
+    <div id="vc-toast" aria-live="polite"></div>
+    <div id="cam">CAM: CHASE</div>
+    <div id="tod">TIME: SUNSET (N)</div>
+    <div id="traf">TRAFFIC: MEDIUM</div>
+    <canvas id="tach"></canvas>
+  </div>
+  <div id="hint">W/↑ accelerate · S/↓ brake &amp; reverse · A D/←→ steer · H horn &amp; flash · E/Q shift (manual) · T AUTO/MANUAL · C camera · V traffic · N time of day · G effects · P pause</div>
+  <div id="warn">⚠ WRONG WAY · ONCOMING TRAFFIC</div>
+  <div id="crash">CRASH!</div>
+  <div id="paused" role="dialog" aria-modal="true" aria-labelledby="paused-title">
+    <div class="pause-card">
+      <div class="pause-kicker">VOLT RUSH</div>
+      <h2 id="paused-title">PAUSED</h2>
+      <p class="pause-sub">CONTROLS</p>
+      <div class="controls-grid">
+        <div class="ctrl-row"><span class="ctrl-label">Forward / Accelerate</span><span class="ctrl-keys"><kbd>W</kbd><kbd>↑</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Brake &amp; Reverse</span><span class="ctrl-keys"><kbd>S</kbd><kbd>↓</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Steer Left</span><span class="ctrl-keys"><kbd>A</kbd><kbd>←</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Steer Right</span><span class="ctrl-keys"><kbd>D</kbd><kbd>→</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Shift Up (Manual)</span><span class="ctrl-keys"><kbd>E</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Shift Down (Manual)</span><span class="ctrl-keys"><kbd>Q</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Auto / Manual Gearbox</span><span class="ctrl-keys"><kbd>T</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Camera (Chase / Close / Hood / Cockpit)</span><span class="ctrl-keys"><kbd>C</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Traffic Density</span><span class="ctrl-keys"><kbd>V</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Time of Day</span><span class="ctrl-keys"><kbd>N</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Speed Effects</span><span class="ctrl-keys"><kbd>G</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Horn &amp; Flash</span><span class="ctrl-keys"><kbd>H</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Pause / Resume</span><span class="ctrl-keys"><kbd>P</kbd><kbd>Esc</kbd></span></div>
+      </div>
+      <div class="pause-audio-row">
+        <label for="horn-vol">Horn Volume</label>
+        <input id="horn-vol" type="range" min="0" max="100" value="75" />
+        <button type="button" id="audio-mute" class="mp-mini">SOUND: ON</button>
+      </div>
+      <p class="pause-touch-note">Touch: use the on-screen steering wheel or arrows, RACE / BRAKE pedals, HORN button, and top bar buttons.</p>
+      <button type="button" id="resume-btn">RESUME</button>
+      <small>Click outside or press P / Esc to resume</small>
+    </div>
+  </div>
+  <div id="credit">Game developed by <b>DIPESH YADAV</b></div>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

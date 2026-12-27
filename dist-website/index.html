@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#05060d" />
+  <title>VOLT RUSH</title>
+  <meta name="description" content="3D highway driving game with career mode, free drive, traffic AI, camera modes, and procedural V8 audio." />
+  <meta property="og:title" content="VOLT RUSH" />
+  <meta property="og:description" content="3D highway driving game with career mode, free drive, traffic AI, camera modes, and procedural V8 audio." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700;1,800&family=Oxanium:wght@500;700;800&display=swap" />
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" async></script>
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4402483930407794"
+     crossorigin="anonymous"></script>
+  <script>(function(s){s.dataset.zone='12537781',s.src='https://nap5k.com/tag.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script>
+  <script type="module" crossorigin src="./assets/index-BGEXinsA.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-FIsQ0wFD.css">
+</head>
+<body>
+  <div id="app"></div>
+  <div id="hud">
+    <div id="levelhud" style="display:none"></div>
+    <div id="hud-left-stack" aria-label="Trip telemetry">
+      <div id="vc-hud">0 VC</div>
+      <div id="dist">0.00 km</div>
+    </div>
+    <div id="vc-toast" aria-live="polite"></div>
+    <div id="shift-prompt" aria-live="polite" hidden></div>
+    <div id="hud-right-stack">
+      <div id="gear-strip" aria-label="Gear and speed">
+        <span id="gear-badge">S1</span>
+        <b id="gear-kmh">0</b>
+        <small>KM/H</small>
+        <span id="rpm-track"><i id="rpm-fill"></i></span>
+      </div>
+      <div id="hud-quick-btns">
+        <button type="button" id="hud-cam" aria-label="Switch camera" title="Camera (C)">CAM</button>
+        <button type="button" id="hud-pause" aria-label="Pause game" title="Pause (Esc / P)">❚❚</button>
+      </div>
+      <div id="hud-meta">
+        <div id="cam">CAM: COCKPIT</div>
+        <div id="tod">TIME: DAY (N)</div>
+        <div id="traf">TRAFFIC: MEDIUM</div>
+      </div>
+    </div>
+    <div id="spd"><b id="kmh">0</b><span>km/h</span></div>
+    <canvas id="tach"></canvas>
+    <div id="city-hud" aria-label="City navigation">
+      <div id="city-obj">
+        <b id="city-obj-text">CITY FREE ROAM</b>
+        <span id="city-obj-sub">EXPLORE STREETS, CENTRAL PARK &amp; PARKING PLAZA</span>
+        <div id="city-hold-track" hidden><i id="city-hold-fill"></i></div>
+      </div>
+      <div id="city-map-wrap">
+        <canvas id="city-map" width="168" height="168"></canvas>
+        <div id="city-map-label">CITY MAP</div>
+      </div>
+    </div>
+  </div>
+  <div id="hint">W/↑ accelerate · S/↓ brake &amp; reverse · A D/←→ steer · H horn &amp; flash · E/Q shift (manual) · T AUTO/MANUAL · C camera · V traffic · N time of day · G effects · Esc/P pause</div>
+  <div id="warn">⚠ WRONG WAY · ONCOMING TRAFFIC</div>
+  <div id="crash">CRASH!</div>
+  <div id="paused" role="dialog" aria-modal="true" aria-labelledby="paused-title">
+    <div class="pause-card">
+      <div class="pause-kicker">VOLT RUSH</div>
+      <h2 id="paused-title">PAUSED</h2>
+      <p id="pause-reason" class="pause-reason" aria-live="polite" hidden></p>
+      <p class="pause-sub">CONTROLS</p>
+      <div class="controls-grid">
+        <div class="ctrl-row"><span class="ctrl-label">Forward / Accelerate</span><span class="ctrl-keys"><kbd>W</kbd><kbd>↑</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Brake &amp; Reverse</span><span class="ctrl-keys"><kbd>S</kbd><kbd>↓</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Steer Left</span><span class="ctrl-keys"><kbd>A</kbd><kbd>←</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Steer Right</span><span class="ctrl-keys"><kbd>D</kbd><kbd>→</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Shift Up (Manual)</span><span class="ctrl-keys"><kbd>E</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Shift Down (Manual)</span><span class="ctrl-keys"><kbd>Q</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Auto / Manual Gearbox</span><span class="ctrl-keys"><kbd>T</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Camera (Chase / Close / Hood / Cockpit)</span><span class="ctrl-keys"><kbd>C</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Traffic Density</span><span class="ctrl-keys"><kbd>V</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Time of Day</span><span class="ctrl-keys"><kbd>N</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Speed Effects</span><span class="ctrl-keys"><kbd>G</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Horn &amp; Flash</span><span class="ctrl-keys"><kbd>H</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Pause / Resume</span><span class="ctrl-keys"><kbd>P</kbd><kbd>Esc</kbd></span></div>
+      </div>
+      <div class="pause-audio-row">
+        <label for="horn-vol">Horn Volume</label>
+        <input id="horn-vol" type="range" min="0" max="100" value="75" />
+        <button type="button" id="audio-mute" class="mp-mini">SOUND: ON</button>
+      </div>
+      <p class="pause-touch-note">Touch: use the on-screen steering wheel or arrows, RACE / BRAKE pedals, HORN button, and top bar buttons.</p>
+      <div class="pause-actions">
+        <button type="button" id="resume-btn">RESUME</button>
+        <button type="button" id="menu-return-btn" class="pause-menu-btn">RETURN TO MAIN MENU</button>
+      </div>
+      <div id="pause-confirm" class="pause-confirm" role="alertdialog" aria-modal="false" aria-labelledby="pause-confirm-text" hidden>
+        <p id="pause-confirm-text">Return to the main menu? Current drive progress will end. Saved credits, cars, upgrades, and career progress are kept.</p>
+        <div class="pause-confirm-actions">
+          <button type="button" id="pause-confirm-cancel" class="pause-confirm-btn cancel">CANCEL</button>
+          <button type="button" id="pause-confirm-ok" class="pause-confirm-btn confirm">CONFIRM</button>
+        </div>
+      </div>
+      <small>Click outside or press Esc / P to resume</small>
+    </div>
+  </div>
+  <div id="intro-mark" aria-hidden="true">Dipesh</div>
+</body>
+</html>
