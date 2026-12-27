@@ -343,11 +343,11 @@ export function computeDailyLoginState(daily = {}, currentDayKey) {
 // ---------- Achievements / Badges ----------
 export const ACHIEVEMENTS = Object.freeze([
   { id: 'first-drive', title: 'First Gear', desc: 'Drive 1 km total', metric: 'totalDistanceM', target: 1000, rewardVC: 250 },
+  { id: 'dist-10km', title: 'Smooth Cruiser', desc: 'Drive 10 km total', metric: 'totalDistanceM', target: 10000, rewardVC: 450 },
   { id: 'dist-100km', title: 'Road Legend', desc: 'Drive 100 km total', metric: 'totalDistanceM', target: 100000, rewardVC: 2500 },
-  { id: 'checkpoint-5', title: 'Trailblazer', desc: 'Clear 5 Free Ride checkpoints', metric: 'freeCheckpoints', target: 5, rewardVC: 400 },
+  { id: 'overtake-25', title: 'Traffic Weaver', desc: 'Pass 25 traffic cars', metric: 'totalOvertakes', target: 25, rewardVC: 400 },
   { id: 'drift-1500', title: 'Drift King', desc: 'Bank a 1,500+ drift score', metric: 'bestDriftScore', target: 1500, rewardVC: 500 },
   { id: 'clean-10', title: 'Clean Driver', desc: 'Complete 10 clean drives', metric: 'cleanDrives', target: 10, rewardVC: 900 },
-  { id: 'wanted-escape', title: 'Untouchable', desc: 'Escape a police chase', metric: 'policeEscapes', target: 1, rewardVC: 450 },
   { id: 'collector-3', title: 'Collector', desc: 'Own 3 vehicles', metric: 'ownedCarsCount', target: 3, rewardVC: 750 },
   { id: 'star-hunter', title: 'Perfectionist', desc: 'Earn 9+ mission stars', metric: 'totalStars', target: 9, rewardVC: 800 },
 ]);
@@ -359,10 +359,9 @@ export function evaluateNewAchievements(profile = {}) {
   const totalStars = Object.values(starsMap).reduce((sum, n) => sum + (Number(n) || 0), 0);
   const metrics = {
     totalDistanceM: Number(stats.totalDistanceM) || 0,
-    freeCheckpoints: Number(stats.freeCheckpoints) || 0,
+    totalOvertakes: Number(stats.totalOvertakes) || 0,
     bestDriftScore: Number(stats.bestDriftScore) || 0,
     cleanDrives: Number(stats.cleanDrives) || 0,
-    policeEscapes: Number(stats.policeEscapes) || 0,
     ownedCarsCount: Array.isArray(profile.ownedCars) ? profile.ownedCars.length : 1,
     totalStars,
   };

@@ -465,7 +465,7 @@ export class LevelMenu {
       const roam = el(
         'button',
         'vr-level vr-city-roam',
-        `<b>∞</b><span>City Free Roam</span><small>Follow coin trails, drift, evade police &amp; explore</small>`
+        `<b>∞</b><span>City Free Roam</span><small>Pure open-city driving, drifting &amp; exploration</small>`
       );
       roam.type = 'button';
       roam.addEventListener('click', () => this.launchCity(null));

@@ -104,16 +104,18 @@ test('evaluateNewAchievements unlocks badges cleanly', () => {
     achievements: ['first-drive'],
     ownedCars: ['a', 'b', 'c'],
     missionStars: { m1: 3, m2: 3, m3: 3 },
-    stats: { totalDistanceM: 2000, freeCheckpoints: 5, bestDriftScore: 1800, cleanDrives: 10, policeEscapes: 1 },
+    stats: { totalDistanceM: 12000, totalOvertakes: 25, bestDriftScore: 1800, cleanDrives: 10 },
   });
   const ids = unlocked.map(a => a.id);
   assert.equal(ids.includes('first-drive'), false);
-  assert.equal(ids.includes('checkpoint-5'), true);
+  assert.equal(ids.includes('dist-10km'), true);
+  assert.equal(ids.includes('overtake-25'), true);
   assert.equal(ids.includes('drift-1500'), true);
   assert.equal(ids.includes('clean-10'), true);
-  assert.equal(ids.includes('wanted-escape'), true);
   assert.equal(ids.includes('collector-3'), true);
   assert.equal(ids.includes('star-hunter'), true);
+  assert.equal(ids.includes('checkpoint-5'), false);
+  assert.equal(ids.includes('wanted-escape'), false);
 });
 
 test('computeNextCarProgress and sanitizePlateText work safely', () => {

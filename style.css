@@ -2162,20 +2162,6 @@ body.touch .hud-corners{display:none!important}
 }
 .hud-ico-btn:active{transform:scale(.94)}
 
-/* --- Wanted Level Stars (transient) --- */
-#wanted-hud{
-  font-family:'Oxanium',system-ui,sans-serif;
-  font-size:18px;
-  font-weight:800;
-  letter-spacing:3px;
-  color:#ff4d5e;
-  text-shadow:0 2px 10px rgba(0,0,0,.9),0 0 14px rgba(255,40,60,.65);
-  pointer-events:none;
-}
-#wanted-hud[hidden]{display:none}
-#wanted-hud.evading{animation:wantedBlink .55s infinite alternate;color:#67e8f9}
-@keyframes wantedBlink{from{opacity:.38}to{opacity:1}}
-
 /* --- Minimal Bottom-Right Speedometer + Nitro Bar (No heavy solid box) --- */
 #spd,
 body:not([data-cam="cockpit"]):not(.touch) #spd{
@@ -2254,6 +2240,7 @@ body.touch #nitro-track{width:72px;height:3px}
   pointer-events:none;
   font-family:'Oxanium',system-ui,sans-serif;
 }
+#city-obj[hidden]{display:none!important}
 #city-obj-row{
   display:inline-flex;
   align-items:center;

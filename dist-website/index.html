@@ -13,8 +13,8 @@
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" async></script>
-  <script type="module" crossorigin src="./assets/index-BfsUb68J.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Dr7X6jza.css">
+  <script type="module" crossorigin src="./assets/index-Bm8VAl6y.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BGJfAlEf.css">
 </head>
 <body>
   <div id="app"></div>
@@ -35,7 +35,6 @@
     </div>
 
     <div id="hud-corner-right" class="hud-corners">
-      <div id="wanted-hud" hidden aria-label="Wanted level"></div>
       <button type="button" id="hud-pause" class="hud-ico-btn" aria-label="Pause game" title="Pause (P)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/></svg>
       </button>
@@ -70,10 +69,10 @@
 
     <!-- Minimal city navigation: top-center objective + bottom-left minimap -->
     <div id="city-hud" aria-label="City navigation">
-      <div id="city-obj">
+      <div id="city-obj" hidden>
         <div id="city-obj-row">
           <span id="city-arrow" aria-hidden="true">▲</span>
-          <b id="city-obj-text">Follow the coins to the checkpoint</b>
+          <b id="city-obj-text"></b>
           <span id="city-obj-dist"></span>
         </div>
         <span id="city-obj-sub"></span>

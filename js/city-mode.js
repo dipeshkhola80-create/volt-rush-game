@@ -13,11 +13,8 @@ import {
   resolveCityCollision,
 } from './city-data.js';
 import {
-  pickInitialFreeRideGoal,
-  pickNextFreeRideGoal,
   computeTargetArrowDeg,
   DriftTracker,
-  WantedSystem,
   computeMissionStars,
 } from './gameplay-systems.js';
 import { EYE } from './cockpit.js';
@@ -89,20 +86,13 @@ export class CityMode {
     this.nitro = 100;
     this.boosting = false;
 
-    // Free Ride goal & coin trail
-    this.freeGoal = null;
-    this.freeGoalIdx = 0;
-    this.freeStreak = 0;
-
     // Gameplay systems
     this.drift = new DriftTracker();
     this.driftTotal = 0;
-    this.wanted = new WantedSystem();
     this.traffic = createMovingTraffic();
     this.peds = createPedestrians();
     this.lightClock = 0;
     this.nsGreen = true;
-    this.police = { x: -30, z: 88, yaw: 0, speed: 0 };
 
     this.time = 0;
     this.holdTime = 0;
@@ -116,6 +106,7 @@ export class CityMode {
 
     this.mapCanvas = document.getElementById('city-map');
     this.mapCtx = this.mapCanvas ? this.mapCanvas.getContext('2d') : null;
+    this.objWrap = document.getElementById('city-obj');
     this.objEl = document.getElementById('city-obj-text');
     this.subEl = document.getElementById('city-obj-sub');
     this.distEl = document.getElementById('city-obj-dist');
@@ -125,7 +116,6 @@ export class CityMode {
     this.driftHud = document.getElementById('drift-hud');
     this.driftScoreEl = document.getElementById('drift-score');
     this.driftComboEl = document.getElementById('drift-combo');
-    this.wantedHud = document.getElementById('wanted-hud');
     this.nitroFillEl = document.getElementById('nitro-fill');
   }
 
@@ -158,12 +148,10 @@ export class CityMode {
 
     this.drift.reset();
     this.driftTotal = 0;
-    this.wanted.reset();
     this.traffic = createMovingTraffic();
     this.peds = createPedestrians();
     this.lightClock = 0;
     this.nsGreen = true;
-    this.police = { x: this.x, z: this.z + 36, yaw: 0, speed: 0 };
 
     this.time = 0;
     this.holdTime = 0;
@@ -179,20 +167,14 @@ export class CityMode {
     this.camPos.set(this.x + sin * 8.6, 3.6, this.z + cos * 8.6);
     this.camLook.set(this.x - sin * 9, 1.2, this.z - cos * 9);
 
-    // First-60-seconds hook for Free Ride: coin trail leading straight to a glowing checkpoint ring!
+    // Pure Free Ride has no coins, checkpoints, or objective markers; Career missions keep theirs.
     if (!this.challenge) {
-      this.freeGoal = pickInitialFreeRideGoal(this.x, this.z);
-      this.freeGoalIdx = 0;
-      this.freeStreak = 0;
       if (this.game.cityWorld) {
         this.game.cityWorld.setParkingZone(null);
-        this.game.cityWorld.setCheckpoints([this.freeGoal.checkpoint], 0);
-        this.game.cityWorld.setCoins(this.freeGoal.coins);
+        this.game.cityWorld.setCheckpoints(null, 0);
       }
     } else {
-      this.freeGoal = null;
       if (this.game.cityWorld) {
-        this.game.cityWorld.setCoins(null);
         this.game.cityWorld.setParkingZone(this.challenge.type === 'parking' ? this.challenge.zone : null, 'approach');
         this.game.cityWorld.setCheckpoints(
           Array.isArray(this.challenge.checkpoints) ? this.challenge.checkpoints : null,
@@ -205,7 +187,6 @@ export class CityMode {
       this.game.cityWorld.setTrafficLightPhase(true);
       this.game.cityWorld.syncMovingTraffic(this.traffic);
       this.game.cityWorld.syncPedestrians(this.peds);
-      this.game.cityWorld.syncPoliceCar(this.police, false);
     }
 
     // Place vehicle at spawn immediately so first frame renders accurately
@@ -216,7 +197,7 @@ export class CityMode {
     if (this.game.store && v.setDamage) {
       v.setDamage(this.game.store.getCarDamage(v.car?.id));
     }
-    this._syncDriftAndWantedHud(false, 0, 1);
+    this._syncDriftHud(false, 0, 1);
     this._drawMinimap();
     this._syncObjectiveHud();
   }
@@ -227,11 +208,9 @@ export class CityMode {
     if (this.game.cityWorld) {
       this.game.cityWorld.setParkingZone(null);
       this.game.cityWorld.setCheckpoints(null, 0);
-      this.game.cityWorld.setCoins(null);
-      this.game.cityWorld.syncPoliceCar(null, false);
     }
+    if (this.objWrap) this.objWrap.hidden = true;
     if (this.driftHud) this.driftHud.hidden = true;
-    if (this.wantedHud) this.wantedHud.hidden = true;
   }
 
   bump(a) {
@@ -322,7 +301,7 @@ export class CityMode {
       this._registerImpact(Math.min(speedMag * 0.35, 6), false);
     }
 
-    // Traffic lights cycle (every 12s) + moving traffic + pedestrians + police
+    // Traffic lights cycle (every 12s) + moving traffic + pedestrians
     this._updateTrafficAndPeds(dt, speedMag);
 
     const moved = Math.hypot(this.x - prevX, this.z - prevZ);
@@ -339,10 +318,7 @@ export class CityMode {
         this.game._awardLive('DRIFT', dr.vc);
       }
     }
-    this._syncDriftAndWantedHud(dr.drifting || dr.score > 0, dr.score, dr.combo);
-
-    // Police wanted level (speeding >125 km/h or hitting traffic)
-    this._updatePolice(dt);
+    this._syncDriftHud(dr.drifting || dr.score > 0, dr.score, dr.combo);
 
     // Update 3D vehicle transform & animations
     const veh = this.game.vehicle;
@@ -374,16 +350,13 @@ export class CityMode {
     }
   }
 
-  _registerImpact(force, hitTraffic) {
+  _registerImpact(force) {
     this.wallHit = force;
     this.wallHits++;
     this.wallCooldown = 0.38;
     this.speed *= -0.22;
     this.bump(Math.min(force / 4, 1));
     this.drift.onCollision();
-    if (hitTraffic) {
-      this.wanted.onTrafficHit(force > 3 ? 1.2 : 0.8);
-    }
     const carId = this.game.vehicle?.car?.id;
     if (this.game.store?.addCarDamage && carId) {
       const dmg = this.game.store.addCarDamage(carId, Math.round(force * 2.8));
@@ -435,7 +408,7 @@ export class CityMode {
         this.x += (dx / d) * push;
         this.z += (dz / d) * push;
         if (this.wallCooldown === 0 && playerSpeedMag > 1.5) {
-          this._registerImpact(Math.min(playerSpeedMag * 0.42, 6), true);
+          this._registerImpact(Math.min(playerSpeedMag * 0.42, 6));
         }
       }
     }
@@ -456,57 +429,7 @@ export class CityMode {
     this.game.cityWorld?.syncPedestrians(this.peds);
   }
 
-  _updatePolice(dt) {
-    const speedKmh = Math.abs(this.speed) * 3.6;
-    const prevLevel = this.wanted.level;
-    const pDist = Math.hypot(this.x - this.police.x, this.z - this.police.z);
-    const res = this.wanted.update(dt, { speedKmh, policeDist: pDist });
-
-    if (prevLevel === 0 && this.wanted.level > 0) {
-      // Spawn police unit ~48m behind player
-      this.police.x = clamp(this.x + Math.sin(this.yaw) * 48, -96, 96);
-      this.police.z = clamp(this.z + Math.cos(this.yaw) * 48, -96, 96);
-      this.police.yaw = this.yaw;
-    }
-
-    if (res.escaped) {
-      this.game.store?.recordPoliceEscape?.();
-      if (this.game._awardLive && res.bonusVC > 0) {
-        this.game._awardLive('ESCAPED', res.bonusVC);
-      }
-    }
-
-    if (this.wanted.level > 0) {
-      const dx = this.x - this.police.x;
-      const dz = this.z - this.police.z;
-      const d = Math.hypot(dx, dz) || 1;
-      const chaseSpd = Math.min(28 + this.wanted.level * 5, 42);
-      const nx = this.police.x + (dx / d) * chaseSpd * dt;
-      const nz = this.police.z + (dz / d) * chaseSpd * dt;
-      const pc = resolveCityCollision(nx, nz, 1.15, this.colliders);
-      this.police.x = pc.x;
-      this.police.z = pc.z;
-      this.police.yaw = Math.atan2(-dx, -dz);
-      if (d < 2.65 && this.wallCooldown === 0) {
-        this._registerImpact(3.4, true);
-      }
-      this.game.cityWorld?.syncPoliceCar(this.police, true);
-    } else {
-      this.game.cityWorld?.syncPoliceCar(null, false);
-    }
-
-    if (this.wantedHud) {
-      if (this.wanted.level > 0) {
-        this.wantedHud.hidden = false;
-        this.wantedHud.textContent = '★'.repeat(this.wanted.level) + '☆'.repeat(3 - this.wanted.level);
-        this.wantedHud.classList.toggle('evading', res.evadePct > 0.05);
-      } else {
-        this.wantedHud.hidden = true;
-      }
-    }
-  }
-
-  _syncDriftAndWantedHud(showDrift, score, combo) {
+  _syncDriftHud(showDrift, score, combo) {
     if (!this.driftHud || !this.driftScoreEl || !this.driftComboEl) return;
     if (showDrift && score > 0) {
       this.driftHud.hidden = false;
@@ -583,32 +506,8 @@ export class CityMode {
   _updateObjective(dt) {
     const ch = this.challenge;
 
-    // Free Ride: dynamic coin trail leading straight to glowing checkpoint rings
+    // Pure Free Ride: no objective, no coins, no checkpoints
     if (!ch) {
-      if (this.freeGoal) {
-        let collectedAny = false;
-        for (const coin of this.freeGoal.coins) {
-          if (coin.collected) continue;
-          if (Math.hypot(this.x - coin.x, this.z - coin.z) <= 3.6) {
-            coin.collected = true;
-            collectedAny = true;
-            if (this.game._awardLive) this.game._awardLive('COIN', coin.value);
-          }
-        }
-        if (collectedAny) this.game.cityWorld?.setCoins(this.freeGoal.coins);
-
-        if (checkCheckpointPass(this.x, this.z, this.freeGoal.checkpoint)) {
-          const reward = this.freeGoal.checkpoint.rewardVC || 180;
-          this.freeStreak++;
-          this.game.store?.recordFreeCheckpoint?.();
-          if (this.game._awardLive) this.game._awardLive('CHECKPOINT', reward);
-          const next = pickNextFreeRideGoal(this.x, this.z, this.freeGoalIdx, this.freeStreak);
-          this.freeGoalIdx = next.index;
-          this.freeGoal = { checkpoint: next.checkpoint, coins: next.coins, streak: this.freeStreak };
-          this.game.cityWorld?.setCheckpoints([this.freeGoal.checkpoint], 0);
-          this.game.cityWorld?.setCoins(this.freeGoal.coins);
-        }
-      }
       this._syncObjectiveHud();
       return;
     }
@@ -663,13 +562,11 @@ export class CityMode {
 
   _getTargetPoint() {
     const ch = this.challenge;
-    if (!ch && this.freeGoal?.checkpoint) {
-      return { x: this.freeGoal.checkpoint.x, z: this.freeGoal.checkpoint.z };
-    }
-    if (ch?.type === 'parking' && ch.zone) {
+    if (!ch) return null;
+    if (ch.type === 'parking' && ch.zone) {
       return { x: ch.zone.x, z: ch.zone.z };
     }
-    if (Array.isArray(ch?.checkpoints) && ch.checkpoints[this.cpIndex]) {
+    if (Array.isArray(ch.checkpoints) && ch.checkpoints[this.cpIndex]) {
       return { x: ch.checkpoints[this.cpIndex].x, z: ch.checkpoints[this.cpIndex].z };
     }
     return null;
@@ -678,10 +575,21 @@ export class CityMode {
   _syncObjectiveHud() {
     if (!this.objEl) return;
     const ch = this.challenge;
+
+    if (!ch) {
+      if (this.objWrap) this.objWrap.hidden = true;
+      if (this.arrowEl) this.arrowEl.hidden = true;
+      if (this.distEl) this.distEl.hidden = true;
+      this.objEl.textContent = '';
+      if (this.subEl) this.subEl.textContent = '';
+      if (this.holdWrap) this.holdWrap.hidden = true;
+      return;
+    }
+
+    if (this.objWrap) this.objWrap.hidden = false;
     const target = this._getTargetPoint();
-    let dist = 0;
     if (target) {
-      dist = Math.round(Math.hypot(this.x - target.x, this.z - target.z));
+      const dist = Math.round(Math.hypot(this.x - target.x, this.z - target.z));
       if (this.arrowEl) {
         this.arrowEl.hidden = false;
         const deg = computeTargetArrowDeg(this.x, this.z, this.yaw, target.x, target.z);
@@ -694,13 +602,6 @@ export class CityMode {
     } else {
       if (this.arrowEl) this.arrowEl.hidden = true;
       if (this.distEl) this.distEl.hidden = true;
-    }
-
-    if (!ch) {
-      this.objEl.textContent = 'Follow the coins to the checkpoint';
-      if (this.subEl) this.subEl.textContent = '';
-      if (this.holdWrap) this.holdWrap.hidden = true;
-      return;
     }
 
     const left = Math.max(0, (ch.timeLimit || 0) - this.time).toFixed(0);
@@ -804,24 +705,7 @@ export class CityMode {
       g.fillRect(toPx(tc.x) - 1.8, toPx(tc.z) - 1.8, 3.6, 3.6);
     }
 
-    // Free Ride coins
-    if (this.freeGoal?.coins) {
-      g.fillStyle = '#ffd23a';
-      for (const coin of this.freeGoal.coins) {
-        if (coin.collected) continue;
-        g.beginPath();
-        g.arc(toPx(coin.x), toPx(coin.z), 2.3, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-
-    // Police car dot when active
-    if (this.wanted.level > 0) {
-      g.fillStyle = Math.sin(this.time * 14) > 0 ? '#ff2b45' : '#2563eb';
-      g.beginPath();
-      g.arc(toPx(this.police.x), toPx(this.police.z), 3.6, 0, Math.PI * 2);
-      g.fill();
-    }
+    // Keep minimap clean in Free Ride: only roads, buildings, fountain, traffic, and player arrow.
 
     // Active checkpoint / target line
     const target = this._getTargetPoint();

@@ -799,60 +799,12 @@ export class CityWorld {
   }
 
   _buildFreeRideCoins() {
-    this.coinsGroup = new THREE.Group();
-    this.coinsGroup.visible = false;
-    this.group.add(this.coinsGroup);
-
-    const coinGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.14, 18);
-    coinGeo.rotateX(Math.PI / 2);
-    const coinMat = new THREE.MeshStandardMaterial({
-      color: 0xffd54a,
-      emissive: 0xffa800,
-      emissiveIntensity: 0.62,
-      metalness: 0.85,
-      roughness: 0.2,
-    });
-    const haloGeo = new THREE.RingGeometry(0.62, 0.92, 20);
-    const haloMat = new THREE.MeshBasicMaterial({
-      color: 0xffe066,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.45,
-      depthWrite: false,
-    });
+    this.coinsGroup = null;
     this.coinMeshes = [];
-    for (let i = 0; i < 10; i++) {
-      const holder = new THREE.Group();
-      const disc = new THREE.Mesh(coinGeo, coinMat);
-      disc.position.y = 0.92;
-      holder.add(disc);
-      const halo = new THREE.Mesh(haloGeo, haloMat);
-      halo.rotation.x = -Math.PI / 2;
-      halo.position.y = 0.08;
-      holder.add(halo);
-      holder.visible = false;
-      this.coinsGroup.add(holder);
-      this.coinMeshes.push({ holder, disc, halo });
-    }
   }
 
-  setCoins(coins) {
-    if (!this.coinsGroup) return;
-    if (!Array.isArray(coins) || !coins.length) {
-      this.coinsGroup.visible = false;
-      return;
-    }
-    this.coinsGroup.visible = true;
-    for (let i = 0; i < this.coinMeshes.length; i++) {
-      const slot = this.coinMeshes[i];
-      const c = coins[i];
-      if (!c || c.collected) {
-        slot.holder.visible = false;
-      } else {
-        slot.holder.visible = true;
-        slot.holder.position.set(c.x, 0, c.z);
-      }
-    }
+  setCoins() {
+    // Free Ride no longer spawns collectible coin trails.
   }
 
   _buildSimpleCarMesh(color, isPolice = false) {
@@ -924,9 +876,7 @@ export class CityWorld {
       this.movingCarMeshes.push(m);
     }
 
-    this.policeCarMesh = this._buildSimpleCarMesh(0x111827, true);
-    this.policeCarMesh.visible = false;
-    this.group.add(this.policeCarMesh);
+    this.policeCarMesh = null;
 
     // Pedestrians strolling along safe footpaths
     this.pedGroup = new THREE.Group();
@@ -963,13 +913,8 @@ export class CityWorld {
     }
   }
 
-  syncPoliceCar(police, active) {
-    if (!this.policeCarMesh) return;
-    this.policeCarMesh.visible = Boolean(active && police);
-    if (active && police) {
-      this.policeCarMesh.position.set(police.x, 0, police.z);
-      this.policeCarMesh.rotation.y = police.yaw;
-    }
+  syncPoliceCar() {
+    // Police chase removed from Volt Rush.
   }
 
   syncPedestrians(peds) {
@@ -1002,22 +947,6 @@ export class CityWorld {
       const s = 1 + Math.sin(this.t * 5) * 0.09;
       this.cpRing.scale.set(s, s, 1);
       this.cpActiveMat.opacity = 0.72 + Math.sin(this.t * 4) * 0.16;
-    }
-    if (this.coinsGroup?.visible) {
-      for (let i = 0; i < this.coinMeshes.length; i++) {
-        const slot = this.coinMeshes[i];
-        if (!slot.holder.visible) continue;
-        slot.disc.rotation.y = this.t * 2.8 + i * 0.6;
-        slot.disc.position.y = 1.2 + Math.sin(this.t * 4 + i * 0.7) * 0.18;
-        const hs = 1 + Math.sin(this.t * 4 + i) * 0.1;
-        slot.halo.scale.set(hs, hs, 1);
-      }
-    }
-    if (this.policeCarMesh?.visible) {
-      const flash = Math.sin(this.t * 16) > 0;
-      const { sirenRed, sirenBlue } = this.policeCarMesh.userData;
-      if (sirenRed) sirenRed.color.setHex(flash ? 0xff1e2e : 0x3b0f14);
-      if (sirenBlue) sirenBlue.color.setHex(flash ? 0x0d213b : 0x1e8cff);
     }
   }
 }
