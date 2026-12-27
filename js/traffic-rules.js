@@ -1,13 +1,13 @@
-// Pure traffic pacing rules so new players get a gentle first 20–30 seconds
-// before full highway density and oncoming traffic kick in.
+// Pure traffic pacing rules for 4-lane one-way highway traffic.
+// All vehicles travel in the same direction as the player (zero oncoming traffic).
 
 export const COUNTS = [8, 14, 22];
-export const ONCOMING_SHARE = 0.45;
+export const ONCOMING_SHARE = 0;
 export const OPENING_GRACE_SEC = 25;
 
 /**
- * Returns the active traffic cap, oncoming allowance, and minimum spawn gap
- * based on elapsed driving time in seconds.
+ * Returns the active traffic cap and minimum spawn gap
+ * based on elapsed driving time in seconds. Always strictly one-way.
  */
 export function getOpeningTrafficPlan(elapsedSec, densityIndex = 1) {
   const idx = Math.max(0, Math.min(COUNTS.length - 1, Number(densityIndex) || 0));
@@ -47,8 +47,8 @@ export function getOpeningTrafficPlan(elapsedSec, densityIndex = 1) {
 
   return {
     maxActive: fullCount,
-    allowOncoming: true,
-    oncomingShare: ONCOMING_SHARE,
+    allowOncoming: false,
+    oncomingShare: 0,
     minInitialAheadDist: 60,
     minRespawnAheadDist: 380,
     isOpeningGrace: false,

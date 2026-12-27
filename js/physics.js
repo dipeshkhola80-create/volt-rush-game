@@ -13,7 +13,7 @@ export class VehiclePhysics {
     this.throttle = 0; this.brake = 0; this.ebrake = 0; this.steer = 0;
     this.distance = 0; this.maxSpeed = 0; this.wallHit = 0; this.wallCooldown = 0;
   }
-  update(dt, inp) {
+  update(dt, inp, opts = null) {
     const s = this.s, tx = this.tx, v0 = this.speed;
     const parked = tx.gearLock === 'P';
     const eb = inp.ebrake || parked ? 1 : 0;
@@ -47,7 +47,8 @@ export class VehiclePhysics {
       const drag = 0.35 + (tx.gear === 0 ? 0.6 : 0) + s.drag * v * v;
       v -= Math.sign(v) * Math.min(Math.abs(v), drag * dt);
     }
-    this.speed = clamp(v, -s.rmax, s.vmax * 1.02);
+    const maxSpd = opts && Number.isFinite(opts.maxSpeedCap) ? Math.min(s.vmax * 1.02, opts.maxSpeedCap) : s.vmax * 1.02;
+    this.speed = clamp(v, -s.rmax, Math.max(0, maxSpd));
 
     // Lateral motion: needs forward motion, loses agility with speed and weight.
     const grip = clamp(Math.abs(this.speed) / 6, 0, 1) * Math.sign(this.speed || 1);
@@ -56,11 +57,14 @@ export class VehiclePhysics {
     this.latV += (target - this.latV) * (1 - Math.exp(-s.latResp * dt));
     this.x += this.latV * dt;
 
-    // Barrier contact scrubs speed and bounces the car back.
+    // Barrier contact scrubs speed and bounces the car back; right limit opens beside the petrol pump apron.
     this.wallHit = 0; this.wallCooldown = Math.max(0, this.wallCooldown - dt);
-    const lim = ROAD_HALF - s.halfWidth;
-    if (Math.abs(this.x) > lim) {
-      const side = Math.sign(this.x); this.x = side * lim;
+    const leftLim = -(ROAD_HALF - s.halfWidth);
+    const extraRight = opts && Number.isFinite(opts.extraRightLimit) ? Math.max(0, opts.extraRightLimit) : 0;
+    const rightLim = ROAD_HALF + extraRight - s.halfWidth;
+    if (this.x < leftLim || this.x > rightLim) {
+      const side = this.x < leftLim ? -1 : 1;
+      this.x = side < 0 ? leftLim : rightLim;
       if (this.wallCooldown === 0 && Math.abs(this.latV) > 0.5) { this.speed *= 0.82; this.wallHit = Math.abs(this.latV); this.wallCooldown = 0.4; }
       this.latV = -side * Math.abs(this.latV) * 0.25;
     }

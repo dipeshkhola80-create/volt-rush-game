@@ -8,7 +8,7 @@ import { Controls } from './controls.js';
 import { Tach } from './ui.js';
 import { Traffic, NAMES } from './traffic.js';
 import { TimeOfDay } from './environment.js';
-import { START_X, SIDE } from './lanes.js';
+import { START_X } from './lanes.js';
 import { EngineAudio } from './audio.js';
 import { LEVELS, goalProgress, isLevelComplete } from './levels.js';
 import { RemoteRacers } from './remote-racers.js';
@@ -22,6 +22,15 @@ import { formatGearBadge, getShiftPrompt, rpmPercent } from './hud-logic.js';
 import { CITY_CHALLENGES, loadCityProgress, saveCityProgress } from './city-data.js';
 import { detectDefaultGraphicsQuality, getGraphicsPreset } from './gameplay-systems.js';
 import { trackRaceStart, trackCrash } from './analytics.js';
+import {
+  TOLL_COST_VC,
+  FUEL_MAX,
+  FUEL_EMPTY_MAX_SPEED_MS,
+  pickNextTollDistance,
+  computeFuelBurn,
+  computeRefuelStep,
+  isLowFuel,
+} from './toll-fuel.js';
 import {
   LEADERBOARD_ID_DISTANCE,
   REVIVE_PLACEMENT,
@@ -182,6 +191,14 @@ export class Game {
     this.vcHud = document.getElementById('vc-hud');
     this.vcToast = document.getElementById('vc-toast');
     this.toastTimer = null;
+    this.nextTollAtM = pickNextTollDistance(0);
+    this.tollPaidThisPass = false;
+    this.prevTollZ = null;
+    this.fuel = this.store ? this.store.getCarFuel() : FUEL_MAX;
+    this.refuelSessionCost = 0;
+    this.wasInPetrolRing = false;
+    this.lowFuelWarned = false;
+    this.lastTollBumpKey = '';
 
     this.remote = null;
     this.mp = null;
@@ -209,6 +226,14 @@ export class Game {
           finished: this.mpFinished, finishTimeMs: this.mpFinishMs,
           hornSeq: seq, hornMs: 450,
         }, true);
+      }
+    };
+    this.horn.onPulse = () => {
+      if (!this.sessionActive || this.isInputBlocked()) return;
+      if (this.inCity && this.city) {
+        this.city.onHorn?.();
+      } else if (this.traffic && this.phys) {
+        this.traffic.onHorn({ x: this.phys.x, z: 0, speed: this.phys.speed });
       }
     };
     this.horn.onStop = () => this.audio.stopHorn();
@@ -241,6 +266,9 @@ export class Game {
       gearFlash: document.getElementById('gear-flash'),
       saveToast: document.getElementById('save-toast'),
       nitroFill: document.getElementById('nitro-fill'),
+      fuelFill: document.getElementById('fuel-fill'),
+      fuelPct: document.getElementById('fuel-pct'),
+      lowFuelWarn: document.getElementById('low-fuel-warn'),
       photoUi: document.getElementById('photo-ui'),
     };
     this.mirrorFrame = 0;
@@ -607,14 +635,21 @@ export class Game {
     this.vcHud.textContent = `${this.store.getProfile().credits.toLocaleString()} VC`;
   }
 
+  _showToast(text, kind = 'earn', ms = 2200) {
+    if (!this.vcToast) return;
+    this.vcToast.textContent = text;
+    this.vcToast.classList.remove('spend', 'fuel');
+    if (kind === 'spend') this.vcToast.classList.add('spend');
+    else if (kind === 'fuel') this.vcToast.classList.add('fuel');
+    this.vcToast.classList.add('on');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.vcToast.classList.remove('on'), ms);
+  }
+
   _awardLive(label, amount) {
     if (!amount || amount <= 0) return;
     if (this.store) this.store.addCredits(amount);
-    if (!this.vcToast) return;
-    this.vcToast.textContent = `+${amount.toLocaleString()} VC · ${label}`;
-    this.vcToast.classList.add('on');
-    clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => this.vcToast.classList.remove('on'), 2200);
+    this._showToast(`+${amount.toLocaleString()} VC · ${label}`, 'earn', 2200);
   }
 
   applySelectedCar() {
@@ -623,6 +658,7 @@ export class Game {
     const custom = this.store.getCarCustomization(car.id);
     const effSpec = this.store.getEffectiveSpec(car.id);
     this.vehicle.setCar(car, custom, effSpec);
+    this.fuel = this.store.getCarFuel(car.id);
     if (this.inGarage && this.garage) this.garage.setCar(car, custom);
     if (this.tach) this.tach = new Tach(this.el.tach, effSpec);
     this.syncAppearanceToMultiplayer();
@@ -959,7 +995,85 @@ export class Game {
     this.lastRunDistance = Math.max(this.lastRunDistance, p.distance);
     const input = { ...this.controls.state };
     if (this.level?.weather === 'Rain') input.steer *= 0.82;
-    p.update(dt, input);
+
+    // 3–4 km toll plaza scheduling: activate when approaching nextTollAtM and the plaza segment is far ahead (no pop-in)
+    const distM = Math.max(0, p.distance);
+    const plazaSegZ = this.road.segs?.[6]?.position?.z ?? 0;
+    if (!this.road.tollActive && distM >= this.nextTollAtM - 560 && plazaSegZ < -260) {
+      this.road.setTollActive(true);
+      this.tollPaidThisPass = false;
+      this.prevTollZ = this.road.getTollWorldZ();
+    }
+    const tollZ = this.road.getTollWorldZ();
+
+    // Check petrol pump forecourt zone so player can steer off-road into the glowing blue ring
+    const pumpZone = this.road.getPetrolPumpZone();
+    const besidePump = pumpZone && Math.abs(pumpZone.segZ) < 19.5;
+    const distToPump = pumpZone ? Math.hypot(p.x - pumpZone.x, pumpZone.z) : 1e9;
+    const insidePumpRing = Boolean(pumpZone && distToPump <= pumpZone.radius + 0.7);
+    this.road.updatePetrolRing(dt, insidePumpRing);
+
+    // Fuel consumption & empty-tank crawl protection (no hard soft-lock)
+    const burn = computeFuelBurn(dt, p.speed, input.throttle, Boolean(input.nitro));
+    if (!insidePumpRing && burn > 0) {
+      this.fuel = Math.max(0, this.fuel - burn);
+      if (this.store) this.store.setCarFuel(this.fuel);
+    }
+    if (isLowFuel(this.fuel) && !this.lowFuelWarned && !insidePumpRing) {
+      this.lowFuelWarned = true;
+      this._showToast('LOW FUEL · Visit a Petrol Pump (Blue Ring)', 'fuel', 2800);
+    } else if (!isLowFuel(this.fuel)) {
+      this.lowFuelWarned = false;
+    }
+
+    // Refuel while parked inside the glowing blue petrol pump ring (max 100 VC from 0% to 100%)
+    if (insidePumpRing && Math.abs(p.speed) < 4.5 && this.fuel < FUEL_MAX - 0.01) {
+      const bal = this.store ? this.store.getProfile().credits : 1000;
+      const step = computeRefuelStep(this.fuel, bal, dt);
+      if (step.addedFuel > 0) {
+        this.fuel = step.nextFuel;
+        this.refuelSessionCost += step.costVC;
+        if (this.store) {
+          if (step.costVC > 0) this.store.spendCredits(step.costVC);
+          this.store.setCarFuel(this.fuel, undefined, step.full);
+        }
+        if (step.full) {
+          this._showToast(`TANK FULL · -${this.refuelSessionCost} VC`, 'fuel', 2600);
+          this.refuelSessionCost = 0;
+        } else {
+          this._showToast(`REFUELING ${Math.round(this.fuel)}% · -${this.refuelSessionCost} VC`, 'fuel', 700);
+        }
+      } else if (step.broke && !this.wasInPetrolRing) {
+        this._showToast('Need VC to refuel', 'spend', 2200);
+      }
+    } else if (!insidePumpRing && this.wasInPetrolRing && this.refuelSessionCost > 0) {
+      if (this.store) this.store.setCarFuel(this.fuel, undefined, true);
+      this._showToast(`REFUELED ${Math.round(this.fuel)}% · -${this.refuelSessionCost} VC`, 'fuel', 2200);
+      this.refuelSessionCost = 0;
+    }
+    this.wasInPetrolRing = insidePumpRing;
+
+    const physOpts = {
+      extraRightLimit: besidePump ? 8.8 : 0,
+      maxSpeedCap: this.fuel <= 0.01 ? FUEL_EMPTY_MAX_SPEED_MS : undefined,
+    };
+    p.update(dt, input, physOpts);
+
+    // Subtle rumble + gentle speed damping when rolling over toll plaza speed bumps
+    if (tollZ !== null) {
+      for (const bz of [17.5, 13.0, 8.5, -10.5]) {
+        const dz = Math.abs(tollZ + bz);
+        if (dz < 0.7 && Math.abs(p.speed) > 4) {
+          const key = `${Math.round(this.nextTollAtM)}:${bz}`;
+          if (this.lastTollBumpKey !== key) {
+            this.lastTollBumpKey = key;
+            this.rig.bump(Math.min(0.45, Math.abs(p.speed) / 48));
+            p.speed *= 0.94;
+          }
+        }
+      }
+    }
+
     const activeMode = this.mpRoom ? 'multiplayer' : (this.level ? 'career' : 'free');
     if (p.wallHit && !protectedNow) {
       this.rig.bump(Math.min(p.wallHit / 4, 1));
@@ -969,7 +1083,7 @@ export class Game {
         trackCrash({ distance: p.distance, mode: activeMode, levelIndex: this.levelIndex, cause: 'wall' });
       }
     }
-    const h = this.traffic.update(dt, p, this.runElapsed);
+    const h = this.traffic.update(dt, p, this.runElapsed, tollZ);
     if (h && !protectedNow) {
       if (this.level) this.crashes++;
       if (this.runElapsed - this.lastCrashTrackAt >= 0.4) {
@@ -982,7 +1096,7 @@ export class Game {
         if (!this.level && !this.mpRoom && !this.inCity && !this.levelEnded) {
           this.handleHighwayCrash(
             { distance: Math.max(0, p.distance), maxSpeed: p.maxSpeed, overtakes: this.traffic.overtakes, time: this.runElapsed, crashes: 1 },
-            'Head-on collision on the highway.',
+            'Collision on the highway.',
             true
           );
           return;
@@ -995,6 +1109,36 @@ export class Game {
       }
     }
     this.road.update(dt, p.speed);
+    const nextTollZ = this.road.getTollWorldZ();
+    if (nextTollZ !== null) {
+      const gateVehicles = [{ x: p.x, z: 0 }];
+      for (const c of this.traffic.cars) {
+        if (c.active) gateVehicles.push({ x: c.x, z: c.z });
+      }
+      this.road.updateTollBarricades(dt, gateVehicles);
+
+      // Deduct 100 VC once player passes through the toll barrier line
+      if (!this.tollPaidThisPass && this.prevTollZ !== null && this.prevTollZ <= 0.4 && nextTollZ > 0.4) {
+        this.tollPaidThisPass = true;
+        const charged = this.store ? this.store.spendCredits(TOLL_COST_VC, true) : TOLL_COST_VC;
+        if (charged >= TOLL_COST_VC) {
+          this._showToast(`-${TOLL_COST_VC} VC · TOLL PLAZA`, 'spend', 2600);
+        } else if (charged > 0) {
+          this._showToast(`-${charged} VC · TOLL (LOW BALANCE)`, 'spend', 2800);
+        } else {
+          this._showToast('TOLL PASSED · 0 VC BALANCE', 'spend', 2400);
+        }
+      }
+      // Once toll plaza scrolls safely behind the player, hide it and schedule next toll 3–4 km ahead
+      if (this.tollPaidThisPass && nextTollZ > 48) {
+        this.road.setTollActive(false);
+        this.nextTollAtM = pickNextTollDistance(Math.max(0, p.distance));
+        this.prevTollZ = null;
+      } else {
+        this.prevTollZ = nextTollZ;
+      }
+    }
+
     const rainOn = this.level?.weather === 'Rain' || this.weatherMode === 'rain';
     if (this.rainMesh) this.rainMesh.visible = rainOn;
     this.updateRain(dt, p);
@@ -1036,6 +1180,15 @@ export class Game {
     this.runDistanceSubmitted = false;
     this.lastRunDistance = 0;
     this.parkHold = false;
+    this.nextTollAtM = pickNextTollDistance(0);
+    this.tollPaidThisPass = false;
+    this.prevTollZ = null;
+    this.lastTollBumpKey = '';
+    this.wasInPetrolRing = false;
+    this.refuelSessionCost = 0;
+    this.lowFuelWarned = false;
+    this.fuel = this.store ? this.store.getCarFuel() : FUEL_MAX;
+    this.road?.setTollActive?.(false);
     if (this.vehicle?.root) this.vehicle.root.visible = true;
     if (this.el.reviveShield) this.el.reviveShield.hidden = true;
     this.syncCockpitSystems();
@@ -1691,12 +1844,17 @@ export class Game {
       this.el.ebrakeBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
     if (!this.rig.cockpit && this.tach) this.tach.draw(src.tx);
-    if (this.inCity) {
-      if (this.wrong) { this.wrong = false; this.el.warn.classList.remove('on'); }
-    } else {
-      const wrong = src.x * SIDE < -0.4 && Math.abs(src.speed) > 2;
-      if (wrong !== this.wrong) { this.wrong = wrong; this.el.warn.classList.toggle('on', wrong); }
+    // All 4 highway lanes are strictly one-way now, so never flash WRONG WAY.
+    if (this.wrong) { this.wrong = false; this.el.warn.classList.remove('on'); }
+    // Update compact fuel bar & low-fuel warning
+    const fuelPct = Math.round(Math.max(0, Math.min(FUEL_MAX, this.fuel)));
+    const low = isLowFuel(this.fuel);
+    if (this.el.fuelFill) {
+      this.el.fuelFill.style.width = fuelPct + '%';
+      this.el.fuelFill.classList.toggle('low', low);
     }
+    if (this.el.fuelPct) this.el.fuelPct.textContent = fuelPct + '%';
+    if (this.el.lowFuelWarn) this.el.lowFuelWarn.hidden = !low || this.inCity;
     if (this.el.prndBtns?.length && src.tx) {
       const prnd = src.tx.prnd || (src.tx.gear < 0 ? 'R' : src.tx.gear === 0 ? 'N' : 'D');
       this.parkHold = prnd === 'P';

@@ -16,6 +16,7 @@ import {
   todayKey,
 } from './economy.js';
 import { computeDailyLoginState, evaluateNewAchievements, sanitizePlateText } from './gameplay-systems.js';
+import { FUEL_MAX, sanitizeFuelValue } from './toll-fuel.js';
 import { crazyGames } from './crazygames.js';
 
 const STORAGE_KEY = 'volt-rush-profile-v1';
@@ -219,6 +220,39 @@ export class ProfileStore {
       },
       updatedAt: Date.now(),
     });
+  }
+
+  spendCredits(amount, immediateCloud = false) {
+    if (!Number.isFinite(amount) || amount <= 0) return 0;
+    const charged = Math.min(this.profile.credits, Math.floor(amount));
+    if (charged <= 0) return 0;
+    this._commit({
+      ...this.profile,
+      credits: applyCreditDelta(this.profile.credits, -charged),
+      updatedAt: Date.now(),
+    }, immediateCloud);
+    return charged;
+  }
+
+  getCarFuel(carId = this.profile.selectedCarId) {
+    const raw = this.profile.carFuel?.[carId];
+    return raw === undefined ? FUEL_MAX : sanitizeFuelValue(raw);
+  }
+
+  setCarFuel(fuel, carId = this.profile.selectedCarId, persistNow = false) {
+    const next = sanitizeFuelValue(fuel);
+    const prev = this.getCarFuel(carId);
+    if (Math.abs(next - prev) < 0.05 && next !== 0 && next !== FUEL_MAX) return;
+    this.profile = sanitizeProfile({
+      ...this.profile,
+      carFuel: { ...(this.profile.carFuel || {}), [carId]: next },
+      updatedAt: Date.now(),
+    });
+    if (persistNow || Math.abs(Math.round(next) - Math.round(prev)) >= 1 || next === 0 || next === FUEL_MAX) {
+      saveLocal(this.profile, this.bridge);
+      this._emit();
+      if (persistNow) this._scheduleCloudSave(false);
+    }
   }
 
   recordRunProgress({ distanceM = 0, overtakes = 0, dailyCompleted = false, levelCompleted = null, mpOutcome = null } = {}) {
@@ -510,6 +544,7 @@ export class ProfileStore {
         achievements: p.achievements,
         missionStars: p.missionStars,
         missionBestTimes: p.missionBestTimes,
+        carFuel: p.carFuel || {},
         settings: p.settings,
         stats: p.stats,
         updatedAt: p.updatedAt,

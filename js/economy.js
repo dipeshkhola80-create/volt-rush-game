@@ -22,6 +22,7 @@ import {
   sanitizeUpgrades,
   sanitizeCustomization,
 } from './catalog.js';
+import { STARTING_CREDITS_VC, sanitizeFuelValue } from './toll-fuel.js';
 
 export const REWARD_CONFIG = Object.freeze({
   levelComplete: 2000,
@@ -97,7 +98,7 @@ export function createDefaultOwnedVisuals() {
 export function createDefaultProfile(legacyUnlocked = 1) {
   const unlocked = Math.max(1, Math.min(10, Math.floor(Number(legacyUnlocked) || 1)));
   return {
-    credits: 0,
+    credits: STARTING_CREDITS_VC,
     ownedCars: [DEFAULT_CAR_ID],
     selectedCarId: DEFAULT_CAR_ID,
     upgrades: { [DEFAULT_CAR_ID]: defaultUpgrades() },
@@ -110,6 +111,7 @@ export function createDefaultProfile(legacyUnlocked = 1) {
     missionStars: {},
     missionBestTimes: {},
     carDamage: {},
+    carFuel: {},
     onboarding: { driveHintDone: false, menuTipSeen: false },
     settings: { graphicsQuality: '', weather: 'clear' },
     stats: {
@@ -202,6 +204,13 @@ export function sanitizeProfile(raw) {
     }
   }
 
+  const carFuel = {};
+  if (raw.carFuel && typeof raw.carFuel === 'object') {
+    for (const [k, v] of Object.entries(raw.carFuel)) {
+      carFuel[k] = sanitizeFuelValue(v);
+    }
+  }
+
   const gq = raw.settings?.graphicsQuality;
   const wx = raw.settings?.weather;
   const settings = {
@@ -228,6 +237,7 @@ export function sanitizeProfile(raw) {
     missionStars,
     missionBestTimes,
     carDamage,
+    carFuel,
     onboarding,
     settings,
     stats: {
@@ -554,6 +564,7 @@ export function mergeProfiles(localRaw, cloudRaw) {
     missionStars,
     missionBestTimes,
     carDamage: newer.carDamage || a.carDamage || {},
+    carFuel: newer.carFuel || a.carFuel || {},
     onboarding: {
       driveHintDone: Boolean(a.onboarding?.driveHintDone || b.onboarding?.driveHintDone),
       menuTipSeen: Boolean(a.onboarding?.menuTipSeen || b.onboarding?.menuTipSeen),

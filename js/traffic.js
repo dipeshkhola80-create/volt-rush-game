@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LANES, LX, SAME_LANES, ONCOMING_LANES, outerLane } from './lanes.js';
+import { LANES, LX, SAME_LANES, outerLane } from './lanes.js';
 import {
   HORN_CONFIG,
   getVehicleReactionProfile,
@@ -9,8 +9,9 @@ import {
   chooseSafeYieldLane,
 } from './horn-logic.js';
 import { COUNTS, ONCOMING_SHARE, getOpeningTrafficPlan } from './traffic-rules.js';
+import { computeTollApproachSpeed } from './toll-fuel.js';
 export { COUNTS, ONCOMING_SHARE };
-// Pooled AI traffic in both directions: dir +1 = same way as the player, dir -1 = oncoming (own lane pair). Positions are relative to the player (player = z 0, ahead = -z).
+// Pooled one-way AI traffic across all 4 lanes (dir +1 = same direction as player). Positions are relative to player (player = z 0, ahead = -z).
 const R = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const NAMES = ['LOW', 'MEDIUM', 'HIGH'];
 const COLORS = [
@@ -27,19 +28,150 @@ const COLORS = [
   0xd99a26, // amber gold
   0xb8bfc9  // metallic silver
 ];
+const BUS_COLORS = [
+  0xe65100, // state transport saffron orange
+  0x1565c0, // highway express royal blue
+  0x2e7d32, // green deluxe bus
+  0xc62828, // red sleeper express
+  0xf9a825, // tourist gold yellow
+  0x00838f, // AC Volvo teal
+];
+const TRUCK_COLORS = [
+  0xe65100, // classic orange cab
+  0xc62828, // crimson cargo cab
+  0x1565c0, // highway blue cab
+  0xf59e0b, // marigold yellow cab
+  0x1b5e20, // deep green cab
+];
+const TARP_COLORS = [0x1e5c8a, 0x2e6f40, 0x8f4a1c, 0x455a64, 0xb86f18];
 const HEAVY = new Set(['truck', 'semi', 'boxtruck', 'bus']);
 const T = (len, wid, a, b) => ({ len, wid, spd: [a, b] });
-const TYPES = { sedan: T(4.85, 1.9, 22, 32), hatch: T(4.02, 1.82, 22, 31), suv: T(5.05, 2.08, 20, 30), crossover: T(4.62, 1.98, 21, 30), coupe: T(4.55, 1.94, 26, 36), wagon: T(5.05, 1.94, 22, 30),
-  van: T(5.8, 2.04, 19, 26), pickup: T(5.65, 2.08, 20, 29), truck: T(8.4, 2.42, 16, 22), bus: T(10.2, 2.42, 17, 22), semi: T(12.8, 2.48, 16, 22), boxtruck: T(8.9, 2.42, 16, 23),
-  minivan: T(5.0, 2.02, 20, 28), muscle: T(4.9, 2.0, 28, 38), sports: T(4.35, 1.94, 30, 40) };
-// 22 pooled cars covering all 15 types; the first 8 (LOW density) are already a mixed set.
-const ORDER = ['sedan', 'semi', 'suv', 'hatch', 'pickup', 'coupe', 'bus', 'minivan', 'sedan', 'truck', 'crossover', 'wagon', 'sports', 'van', 'boxtruck', 'hatch', 'muscle', 'semi', 'sedan', 'suv', 'boxtruck', 'truck'];
-// Collapse a car's small meshes into one mesh per material (22 cars would otherwise cost 1500+ draw calls).
+const TYPES = {
+  sedan: T(4.85, 1.9, 24, 34), hatch: T(4.02, 1.82, 24, 33), suv: T(5.05, 2.08, 22, 32), crossover: T(4.62, 1.98, 23, 32),
+  coupe: T(4.55, 1.94, 28, 38), wagon: T(5.05, 1.94, 24, 32), van: T(5.8, 2.04, 20, 27), pickup: T(5.65, 2.08, 21, 30),
+  truck: T(8.4, 2.42, 14, 19), bus: T(10.2, 2.42, 15, 20), semi: T(12.8, 2.48, 13, 18), boxtruck: T(8.9, 2.42, 14, 19),
+  minivan: T(5.0, 2.02, 21, 29), muscle: T(4.9, 2.0, 29, 39), sports: T(4.35, 1.94, 31, 41),
+};
+// 22 pooled cars heavily featuring Indian buses & trucks in the slow outer lane for overtaking;
+// first 8 (LOW density) already include 2 buses, 1 truck, and 1 semi alongside passenger cars.
+const ORDER = [
+  'sedan', 'bus', 'suv', 'truck', 'hatch', 'semi', 'bus', 'coupe',
+  'sedan', 'truck', 'crossover', 'boxtruck', 'sports', 'bus',
+  'truck', 'wagon', 'muscle', 'semi', 'sedan', 'boxtruck', 'bus', 'truck',
+];
+
+let _rearTruckTex = null;
+let _rearBusTex = null;
+let _frontBusTex = null;
+let _rearSemiTex = null;
+
+function makeSignPlaneTex(w, h, draw) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  draw(g, w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+function getTruckRearTex() {
+  if (_rearTruckTex) return _rearTruckTex;
+  _rearTruckTex = makeSignPlaneTex(256, 128, (g, w, h) => {
+    g.fillStyle = '#c93818';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffd12a';
+    g.fillRect(0, 0, w, 16);
+    g.fillRect(0, h - 18, w, 18);
+    g.strokeStyle = '#1b5e20';
+    g.lineWidth = 6;
+    g.strokeRect(6, 20, w - 12, h - 42);
+    g.fillStyle = '#ffd12a';
+    g.font = '900 26px system-ui, Arial, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('HORN OK PLEASE', w / 2, 54, w - 28);
+    g.fillStyle = '#ffffff';
+    g.font = '800 19px system-ui, Arial, sans-serif';
+    g.fillText('KEEP DISTANCE', w / 2, 86, w - 28);
+    // Red/white hazard stripes along bottom edge
+    for (let x = 0; x < w; x += 28) {
+      g.fillStyle = (x / 28) % 2 === 0 ? '#d91c2b' : '#ffffff';
+      g.fillRect(x, h - 18, 28, 18);
+    }
+  });
+  return _rearTruckTex;
+}
+
+function getBusRearTex() {
+  if (_rearBusTex) return _rearBusTex;
+  _rearBusTex = makeSignPlaneTex(256, 96, (g, w, h) => {
+    g.fillStyle = '#fff3c4';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#d91c2b';
+    g.fillRect(0, 0, w, 24);
+    g.fillStyle = '#ffffff';
+    g.font = '800 16px system-ui, Arial, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('HIGHWAY EXPRESS · STOP', w / 2, 13, w - 16);
+    g.fillStyle = '#182436';
+    g.font = '900 24px system-ui, Arial, sans-serif';
+    g.fillText('HORN PLEASE', w / 2, 50, w - 24);
+    for (let x = 0; x < w; x += 24) {
+      g.fillStyle = (x / 24) % 2 === 0 ? '#ffd12a' : '#d91c2b';
+      g.fillRect(x, h - 18, 24, 18);
+    }
+  });
+  return _rearBusTex;
+}
+
+function getBusFrontTex() {
+  if (_frontBusTex) return _frontBusTex;
+  _frontBusTex = makeSignPlaneTex(256, 48, (g, w, h) => {
+    g.fillStyle = '#10161e';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffcb2b';
+    g.font = '900 22px system-ui, Arial, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('EXPRESS · NH-48', w / 2, h / 2 + 1, w - 18);
+  });
+  return _frontBusTex;
+}
+
+function getSemiRearTex() {
+  if (_rearSemiTex) return _rearSemiTex;
+  _rearSemiTex = makeSignPlaneTex(256, 96, (g, w, h) => {
+    g.fillStyle = '#e6eaee';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#0c4a82';
+    g.font = '900 24px system-ui, Arial, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('ALL INDIA PERMIT', w / 2, 34, w - 20);
+    g.fillStyle = '#c62828';
+    g.font = '800 19px system-ui, Arial, sans-serif';
+    g.fillText('KEEP DISTANCE', w / 2, 62, w - 20);
+    for (let x = 0; x < w; x += 24) {
+      g.fillStyle = (x / 24) % 2 === 0 ? '#ff6a00' : '#ffffff';
+      g.fillRect(x, h - 14, 24, 14);
+    }
+  });
+  return _rearSemiTex;
+}
+
+// Collapse a car's small meshes into one mesh per material (22 cars would otherwise cost 1500+ draw calls),
+// while preserving UV-mapped decal sign panels (userData.keepTextured).
 function bake(g, paint, env) {
   g.updateMatrixWorld(true);
-  const by = new Map(), lamps = { '-1': [], '1': [] }; let amber = null;
+  const by = new Map(), lamps = { '-1': [], '1': [] }, kept = []; let amber = null;
   g.traverse(o => {
     if (!o.isMesh) return;
+    if (o.userData.keepTextured) { kept.push(o); return; }
     let geo = o.geometry.clone();
     if (geo.index) geo = geo.toNonIndexed();
     geo.deleteAttribute('uv');
@@ -52,6 +184,7 @@ function bake(g, paint, env) {
     if (env && m.isMeshStandardMaterial) { m.envMap = env; m.envMapIntensity = 0.8; }
     g.add(new THREE.Mesh(mergeGeometries(list), m));
   }
+  for (const o of kept) g.add(o);
   g.userData.indicators = [];
   for (const s of [-1, 1]) {
     const m = amber.clone();
@@ -217,27 +350,83 @@ function makeTrafficCar(type, color, env) {
         : [-L * 0.315, L * 0.305];
 
   if (isHeavy) {
-    // Keep commercial trucks & buses crisp and well-proportioned
-    add(new THREE.BoxGeometry(W * 0.94, 0.42, L * 0.88), paint, 0, 1.0, 0);
-    add(new THREE.BoxGeometry(W * 0.94, 0.18, L * 0.10), paint, 0, 0.78, -L * 0.34);
+    const cream = new THREE.MeshStandardMaterial({ color: 0xf7f1e1, roughness: 0.45, metalness: 0.08 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xd0d7e0, roughness: 0.25, metalness: 0.85 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xf5b818, roughness: 0.42, metalness: 0.2 });
+    const addDecal = (tex, w, h, x, y, z, rotY = 0) => {
+      if (!tex) return;
+      const mat = new THREE.MeshBasicMaterial({ map: tex });
+      const dm = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      dm.position.set(x, y, z);
+      dm.rotation.y = rotY;
+      dm.userData.keepTextured = true;
+      g.add(dm);
+    };
+    add(new THREE.BoxGeometry(W * 0.94, 0.42, L * 0.88), trim, 0, 0.92, 0);
+    add(new THREE.BoxGeometry(W * 0.98, 0.16, 0.22), chrome, 0, 0.68, -L * 0.485);
+    add(new THREE.BoxGeometry(W * 0.98, 0.16, 0.22), gold, 0, 0.68, L * 0.485);
+
     if (type === 'bus') {
-      add(new THREE.BoxGeometry(W * 0.90, 2.15, L * 0.94), paint, 0, 1.72, 0.05);
-      for (const side of [-1, 1]) for (let k = 0; k < 7; k++) {
-        const win = add(new THREE.BoxGeometry(0.035, 0.86, 1.02), glass, side * W * 0.455, 2.04, -3.55 + k * 1.15);
-        win.position.z = Math.min(4.15, win.position.z);
+      // Classic Indian highway/state/tourist coach with bold stripe, roof luggage rack & AC pod
+      add(new THREE.BoxGeometry(W * 0.92, 2.28, L * 0.95), paint, 0, 1.82, 0.02);
+      // Cream & gold livery belt stripes along both sides and ends
+      add(new THREE.BoxGeometry(W * 0.94, 0.36, L * 0.96), cream, 0, 1.48, 0.02);
+      add(new THREE.BoxGeometry(W * 0.945, 0.09, L * 0.965), gold, 0, 1.24, 0.02);
+      // Continuous upper roof cap
+      add(new THREE.BoxGeometry(W * 0.90, 0.18, L * 0.94), cream, 0, 3.00, 0.02);
+      // Side window band with mullions
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < 7; k++) {
+          const wz = Math.min(4.05, -3.55 + k * 1.15);
+          add(new THREE.BoxGeometry(0.038, 0.86, 1.00), glass, side * W * 0.466, 2.15, wz);
+        }
+        add(new THREE.BoxGeometry(0.05, 0.44, 0.22), trim, side * W * 0.51, 2.05, -L * 0.46); // wide side mirrors
       }
-      windowPanel([[-W * 0.40, 1.02, -L * 0.48], [W * 0.40, 1.02, -L * 0.48], [W * 0.36, 2.75, -L * 0.42], [-W * 0.36, 2.75, -L * 0.42]], glass, g);
-      windowPanel([[-W * 0.36, 2.75, L * 0.47], [W * 0.36, 2.75, L * 0.47], [W * 0.40, 1.02, L * 0.49], [-W * 0.40, 1.02, L * 0.49]], glass, g);
+      // Roof luggage rack + wrapped cargo + front AC unit
+      add(new THREE.BoxGeometry(W * 0.62, 0.34, 1.65), cream, 0, 3.22, -2.5);
+      for (const side of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.06, 0.24, 5.2), chrome, side * W * 0.38, 3.20, 1.4);
+      }
+      add(new THREE.BoxGeometry(W * 0.72, 0.38, 2.6), new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.9 }), 0, 3.26, 0.8);
+      add(new THREE.BoxGeometry(W * 0.66, 0.30, 1.4), new THREE.MeshStandardMaterial({ color: 0xc26d27, roughness: 0.88 }), 0, 3.22, 3.0);
+      // Rear ladder bar
+      for (const lx of [W * 0.28, W * 0.39]) add(new THREE.BoxGeometry(0.04, 1.8, 0.04), chrome, lx, 2.1, L * 0.495);
+      windowPanel([[-W * 0.42, 1.15, -L * 0.48], [W * 0.42, 1.15, -L * 0.48], [W * 0.38, 2.75, -L * 0.43], [-W * 0.38, 2.75, -L * 0.43]], glass, g);
+      windowPanel([[-W * 0.38, 2.72, L * 0.48], [W * 0.38, 2.72, L * 0.48], [W * 0.42, 1.52, L * 0.49], [-W * 0.42, 1.52, L * 0.49]], glass, g);
+      addDecal(getBusFrontTex(), W * 0.72, 0.34, 0, 2.86, -L * 0.482, Math.PI);
+      addDecal(getBusRearTex(), W * 0.82, 0.62, 0, 1.16, L * 0.486, 0);
+    } else if (type === 'truck') {
+      // Classic Indian highway cargo truck: painted cab + crown + slatted wooden cargo bed + arched tarp + HORN OK PLEASE rear
+      const wood = new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.86, metalness: 0.05 });
+      const tarp = new THREE.MeshStandardMaterial({ color: TARP_COLORS[Math.floor(Math.random() * TARP_COLORS.length)], roughness: 0.9, metalness: 0.02 });
+      add(new THREE.BoxGeometry(W * 0.88, 1.92, 2.55), paint, 0, 1.86, -L * 0.32);
+      add(new THREE.BoxGeometry(W * 0.90, 0.76, 1.85), glass, 0, 2.22, -L * 0.35);
+      // Iconic arched carrier forehead / crown above windshield
+      add(new THREE.BoxGeometry(W * 0.92, 0.42, 2.05), gold, 0, 3.00, -L * 0.31);
+      add(new THREE.BoxGeometry(W * 0.84, 0.16, 0.24), paint, 0, 3.24, -L * 0.39);
+      add(new THREE.BoxGeometry(W * 0.88, 0.14, 0.14), chrome, 0, 1.38, -L * 0.475);
+      // Cargo body with painted wood slats and arched canvas tarp
+      add(new THREE.BoxGeometry(W * 0.94, 1.35, 5.25), wood, 0, 1.72, 1.38);
+      add(new THREE.BoxGeometry(W * 0.96, 0.18, 5.28), gold, 0, 1.25, 1.38);
+      add(new THREE.BoxGeometry(W * 0.96, 0.14, 5.28), paint, 0, 2.34, 1.38);
+      add(new THREE.BoxGeometry(W * 0.90, 0.95, 5.10), tarp, 0, 2.86, 1.38);
+      add(new THREE.BoxGeometry(W * 0.70, 0.26, 5.05), tarp, 0, 3.40, 1.38);
+      // Iconic HORN OK PLEASE rear tailgate board facing approaching player!
+      addDecal(getTruckRearTex(), W * 0.88, 1.05, 0, 1.72, 4.02, 0);
     } else {
       const cabLen = type === 'semi' ? 2.6 : 2.75;
       add(new THREE.BoxGeometry(W * 0.88, 1.85, cabLen), paint, 0, 1.92, -L * 0.31);
       add(new THREE.BoxGeometry(W * 0.90, 0.78, cabLen * 0.82), glass, 0, 2.22, -L * 0.33);
+      add(new THREE.BoxGeometry(W * 0.86, 0.24, cabLen * 0.5), gold, 0, 2.94, -L * 0.30);
       if (type === 'semi') {
         const tr = new THREE.MeshStandardMaterial({ color: 0xe6eaee, roughness: 0.58, metalness: 0.14 });
-        add(new THREE.BoxGeometry(W * 0.95, 2.60, 7.4), tr, 0, 2.08, 1.0);
-        add(new THREE.BoxGeometry(W * 0.96, 0.12, 7.42), alloy, 0, 0.78, 1.0);
+        add(new THREE.BoxGeometry(W * 0.95, 2.62, 7.6), tr, 0, 2.12, 1.1);
+        add(new THREE.BoxGeometry(W * 0.96, 0.14, 7.62), gold, 0, 0.86, 1.1);
+        addDecal(getSemiRearTex(), W * 0.86, 0.92, 0, 1.68, 4.92, 0);
       } else {
-        add(new THREE.BoxGeometry(W * 0.92, 1.98, 4.1), new THREE.MeshStandardMaterial({ color: type === 'boxtruck' ? 0xeef1f4 : 0xc4ccd4, roughness: 0.62 }), 0, 1.98, 1.95);
+        add(new THREE.BoxGeometry(W * 0.92, 2.08, 4.3), new THREE.MeshStandardMaterial({ color: 0xeef1f4, roughness: 0.62 }), 0, 2.02, 1.9);
+        add(new THREE.BoxGeometry(W * 0.94, 0.14, 4.32), gold, 0, 1.02, 1.9);
+        addDecal(getTruckRearTex(), W * 0.86, 0.96, 0, 1.72, 4.07, 0);
       }
     }
   } else {
@@ -344,23 +533,26 @@ export class Traffic {
   }
   cycle() { this.setDensity((this.density + 1) % 3); return NAMES[this.density]; }
   setDensity(i) { this.density = i; this.cars.forEach((c, k) => { if (k >= COUNTS[i]) { c.active = false; c.mesh.visible = false; } }); }
-  pickDir(c, plan = null) {                  // keep roughly ONCOMING_SHARE of the active cars oncoming; disabled during opening grace
-    if (plan && !plan.allowOncoming) return 1;
-    const share = plan ? plan.oncomingShare : ONCOMING_SHARE;
-    let on = 0, all = 0; for (const o of this.cars) if (o.active && o !== c) { all++; if (o.dir < 0) on++; }
-    return Math.random() < (on < all * share ? 0.85 : 0.15) ? -1 : 1;
+  pickDir() {                  // strictly one-way traffic: all 4 lanes flow in the player's direction
+    return 1;
   }
   spawn(c, ps, initial, plan = null) {
     const minAhead = initial ? (plan ? plan.minInitialAheadDist : 60) : (plan ? plan.minRespawnAheadDist : 380);
-    for (let tr = 0; tr < 8; tr++) {
-      const T = TYPES[c.type], dir = this.pickDir(c, plan), set = dir > 0 ? SAME_LANES : ONCOMING_LANES, outer = outerLane(set);
-      const lane = HEAVY.has(c.type) ? outer : set[Math.random() * 2 | 0];      // heavy vehicles keep to the outer lane
-      const desired = R(T.spd[0], T.spd[1]) * (lane === outer ? 0.92 : 1.03), ahead = initial || dir < 0 || desired <= ps + 2;
-      const z = initial ? -R(dir < 0 ? Math.max(120, minAhead) : minAhead, 400) : ahead ? -R(minAhead, 470) : R(110, 200);
-      if (this.cars.some(o => o.active && o !== c && Math.abs(o.x - LX(lane)) < 3 && Math.abs(o.z - z) < (dir < 0 ? 90 : 45) + (o.len + c.len) / 2)) continue;
-      Object.assign(c, { active: true, dir, lane, tgt: lane, home: lane, x: LX(lane), z, pz: z, speed: desired, desired, cool: R(0, 4), passed: dir < 0 || z > 0, spawnId: ++this._ovSeq,
+    const outer = outerLane(SAME_LANES);
+    for (let tr = 0; tr < 10; tr++) {
+      const T = TYPES[c.type], dir = 1;
+      // Heavy buses & trucks strictly stay in the rightmost slow lane; passenger cars use all 4 one-way lanes
+      const isHeavy = HEAVY.has(c.type);
+      const lane = isHeavy ? outer : SAME_LANES[Math.floor(Math.random() * SAME_LANES.length)];
+      const laneBias = 1.12 - lane * 0.06; // leftmost lane fastest, rightmost lane slowest
+      const desired = R(T.spd[0], T.spd[1]) * (isHeavy ? 0.94 : laneBias);
+      const ahead = initial || desired <= ps + 2;
+      const z = initial ? -R(minAhead, 400) : ahead ? -R(minAhead, 470) : R(110, 200);
+      if (this.cars.some(o => o.active && o !== c && Math.abs(o.x - LX(lane)) < 3 && Math.abs(o.z - z) < 45 + (o.len + c.len) / 2)) continue;
+      Object.assign(c, { active: true, dir, lane, tgt: lane, home: lane, x: LX(lane), z, pz: z, speed: desired, desired, cool: R(0, 4), passed: z > 0, spawnId: ++this._ovSeq,
         hornCool: 0, hornDelay: -1, hornSignalTimer: 0, hornSignalDir: 0, hornPendingLane: -1, hornYieldSlow: 0, hornLatSpeed: 0, hornOrigin: null });
-      c.paint.color.setHex(COLORS[Math.random() * COLORS.length | 0]);
+      const pal = c.type === 'bus' ? BUS_COLORS : (c.type === 'truck' || c.type === 'semi' || c.type === 'boxtruck') ? TRUCK_COLORS : COLORS;
+      c.paint.color.setHex(pal[Math.random() * pal.length | 0]);
       c.mesh.visible = true; return;
     }
   }
@@ -405,7 +597,7 @@ export class Traffic {
     const hl = (c.len + o.len) / 2, dz = (o.z - c.z) * c.dir;            // dz < 0: o is ahead of c in c's own direction of travel
     return dz < hl + 10 + extraGap + Math.max(0, o.speed - c.speed) * 1.5 && dz > -(hl + 12 + extraGap + Math.max(0, c.speed - o.speed) * 1.5);
   }
-  update(dt, p, elapsedSec = 999) {
+  update(dt, p, elapsedSec = 999, tollZ = null) {
     this.clock += dt; const P = this.P; P.x = p.x; P.speed = p.speed; const ps = p.speed; let hit = null;
     const plan = getOpeningTrafficPlan(elapsedSec, this.density);
     this.cars.forEach((c, k) => { if (!c.active && k < plan.maxActive) this.spawn(c, ps, false, plan); });
@@ -415,13 +607,20 @@ export class Traffic {
       const look = o => { if (o === c || o.dir !== d || (c.z - o.z) * d <= 0 || Math.abs(o.x - c.x) > (o.wid + c.wid) / 2 + 0.5) return; const g = (c.z - o.z) * d - (o.len + c.len) / 2; if (g < gap) { gap = g; lead = o; } };
       for (const o of this.cars) if (o.active) look(o); look(P);           // the player only counts as a leader for same-direction cars
       const safe = 6 + c.speed * 0.8; let target = c.desired;
+      // Every traffic vehicle slows down smoothly near an active toll plaza and passes through the lifting barricade
+      if (tollZ !== null && Number.isFinite(tollZ)) {
+        const distBeforeGate = c.z - tollZ; // positive = approaching toll plaza along -Z
+        const tollTarget = computeTollApproachSpeed(distBeforeGate, c.desired);
+        if (tollTarget !== null) target = Math.min(target, tollTarget);
+      }
       if (c.hornYieldSlow > 0) {
         c.hornYieldSlow = Math.max(0, c.hornYieldSlow - dt);
         target *= getVehicleReactionProfile(c.type).yieldFactor;
       }
       if (lead && gap < safe * 1.6) target = Math.min(target, lead.speed + (gap - safe * 0.6) * 0.4);
       if (lead && gap < safe * 0.5) target = Math.min(target, lead.speed * 0.8);
-      c.speed = Math.max(0, c.speed + clamp(target - c.speed, -9 * dt, 3 * dt));
+      const decel = tollZ !== null && Number.isFinite(tollZ) && (c.z - tollZ) > -10 && (c.z - tollZ) < 90 ? -14 * dt : -9 * dt;
+      c.speed = Math.max(0, c.speed + clamp(target - c.speed, decel, 3.2 * dt));
       if (c.hornCool > 0) c.hornCool = Math.max(0, c.hornCool - dt);
       // Smart horn reaction state machine: delay -> safe-lane check -> pre-turn indicator -> safety re-check -> smooth yield
       if (c.hornDelay >= 0) {
@@ -430,7 +629,8 @@ export class Traffic {
           c.hornDelay = -1;
           if (c.dir === 1 && c.lane === c.tgt) {
             const origin = c.hornOrigin || P;
-            const safeLane = chooseSafeYieldLane(
+            // Heavy buses & trucks stay strictly in the slow outer lane; they gently ease speed instead of pulling into the fast lane
+            const safeLane = HEAVY.has(c.type) ? null : chooseSafeYieldLane(
               c,
               origin,
               this.cars,
@@ -475,10 +675,10 @@ export class Traffic {
       }
       c.cool -= dt;
       if (c.cool <= 0 && c.lane === c.tgt && c.hornSignalTimer <= 0 && !HEAVY.has(c.type)) {
-        const set = d > 0 ? SAME_LANES : ONCOMING_LANES, stuck = lead && gap < safe * 1.3 && lead.speed < c.desired - 2;
+        const stuck = lead && gap < safe * 1.3 && lead.speed < c.desired - 2;
         const opts = stuck ? [-1, 1] : (c.lane !== c.home ? [Math.sign(c.home - c.lane)] : []);   // overtake when stuck; drift back to home lane when clear
-        for (const dl of opts) { const nl = c.lane + dl; if (nl !== set[0] && nl !== set[1]) continue;
-          if (!this.cars.some(o => o.active && o !== c && o.dir === d && this.blocked(c, nl, o)) && (d < 0 || !this.blocked(c, nl, P))) { c.tgt = nl; c.cool = 5; break; } }
+        for (const dl of opts) { const nl = c.lane + dl; if (!SAME_LANES.includes(nl)) continue;
+          if (!this.cars.some(o => o.active && o !== c && o.dir === d && this.blocked(c, nl, o)) && !this.blocked(c, nl, P)) { c.tgt = nl; c.cool = 5; break; } }
       }
       const latMax = c.lane !== c.tgt && c.hornLatSpeed > 0 ? c.hornLatSpeed : 2.4;
       const dx = LX(c.tgt) - c.x; c.x += clamp(dx, -latMax * dt, latMax * dt);

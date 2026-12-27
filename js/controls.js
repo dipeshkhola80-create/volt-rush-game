@@ -68,6 +68,9 @@ export class Controls {
       if (e.code === 'KeyH' && this.onHornUp) this.onHornUp();
     });
     addEventListener('blur', () => this.reset());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.reset();
+    });
   }
   reset() {
     this.keys = {};

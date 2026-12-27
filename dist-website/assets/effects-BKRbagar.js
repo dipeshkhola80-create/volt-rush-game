@@ -1,4 +1,4 @@
-import{$t as e,At as t,Bt as n,Ft as r,Kt as i,Mt as a,Ot as o,Qt as s,Tt as c,Xt as l,Yt as u,Zt as d,_t as f,jt as p,mt as m,vt as h,yt as g}from"./index-Bm8VAl6y.js";var _={name:`CopyShader`,uniforms:{tDiffuse:{value:null},opacity:{value:1}},vertexShader:`
+import{$t as e,At as t,Bt as n,Ft as r,Kt as i,Mt as a,Ot as o,Qt as s,Tt as c,Xt as l,Yt as u,Zt as d,_t as f,jt as p,mt as m,vt as h,yt as g}from"./index-XMruawSF.js";var _={name:`CopyShader`,uniforms:{tDiffuse:{value:null},opacity:{value:1}},vertexShader:`
 
 		varying vec2 vUv;
 

@@ -2,8 +2,9 @@
 // Decoupled from Three.js, DOM, Web Audio, and Firebase so it runs directly under node:test.
 
 export const HORN_CONFIG = Object.freeze({
-  maxDurationSec: 1.6,        // max continuous press duration
-  cooldownSec: 1.2,           // cooldown after release/max duration
+  maxDurationSec: Infinity,   // blow continuously for as long as held
+  cooldownSec: 0,             // allow immediate repeat/double-honks on release
+  sustainPulseSec: 1.4,       // re-notify traffic ahead while holding horn continuously
   detectionRange: 105,        // forward detection range (m)
   minAheadDist: 2.0,          // ignore vehicles already beside/behind bumper
   fovHalfAngleDeg: 32,        // forward detection cone half-angle
@@ -133,17 +134,20 @@ export function chooseSafeYieldLane(car, origin, allCars, sameLanes, isBlockedFn
   return null;
 }
 
-// Press-and-hold horn controller with max duration, cooldown, synchronized flash timer, and discrete event counter.
+// Press-and-hold horn controller: blows strictly for as long as held (unless a finite maxDurationSec override is set),
+// with optional sustain pulse callback so newly approached traffic also yields during long horn blasts.
 export class HornController {
   constructor(cfg = HORN_CONFIG) {
     this.cfg = cfg;
     this.pressed = false;
     this.active = false;
     this.holdTime = 0;
+    this.pulseTimer = 0;
     this.cooldown = 0;
     this.flashTime = -1;
     this.seq = 0;
     this.onStart = null;
+    this.onPulse = null;
     this.onStop = null;
   }
 
@@ -152,6 +156,7 @@ export class HornController {
     if (this.active || this.cooldown > 0) return false;
     this.active = true;
     this.holdTime = 0;
+    this.pulseTimer = 0;
     this.flashTime = 0;
     this.seq = (this.seq + 1) % 1000000;
     if (this.onStart) this.onStart(this.seq);
@@ -162,7 +167,8 @@ export class HornController {
     this.pressed = false;
     if (!this.active) return false;
     this.active = false;
-    this.cooldown = this.cfg.cooldownSec;
+    this.pulseTimer = 0;
+    this.cooldown = this.cfg.cooldownSec || 0;
     if (this.onStop) this.onStop();
     return true;
   }
@@ -172,6 +178,7 @@ export class HornController {
     this.pressed = false;
     this.active = false;
     this.holdTime = 0;
+    this.pulseTimer = 0;
     this.cooldown = 0;
     this.flashTime = -1;
     if (wasActive && this.onStop) this.onStop();
@@ -183,10 +190,17 @@ export class HornController {
     }
     if (this.active) {
       this.holdTime += dt;
-      if (this.holdTime >= this.cfg.maxDurationSec) {
+      if (Number.isFinite(this.cfg.maxDurationSec) && this.holdTime >= this.cfg.maxDurationSec) {
         this.active = false;
-        this.cooldown = this.cfg.cooldownSec;
+        this.pulseTimer = 0;
+        this.cooldown = this.cfg.cooldownSec || 0;
         if (this.onStop) this.onStop();
+      } else if (this.cfg.sustainPulseSec > 0 && this.onPulse) {
+        this.pulseTimer += dt;
+        if (this.pulseTimer >= this.cfg.sustainPulseSec) {
+          this.pulseTimer -= this.cfg.sustainPulseSec;
+          this.onPulse(this.seq);
+        }
       }
     }
     let flash = 0;

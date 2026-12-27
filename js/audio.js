@@ -472,19 +472,45 @@ export class EngineAudio {
   }
 
   createHornVoice(gainScale = 1) {
-    const buf = this.buffers.get('horn-loop');
-    if (!buf || !this.ctx || !this.nodes) return { stop() {} };
+    if (!this.ctx || !this.nodes) return { stop() {} };
     const c = this.ctx;
     const t = c.currentTime;
-    const src = c.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
+    const targetGain = 0.55 * clamp(gainScale, 0, 1.2);
     const env = c.createGain();
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(0.55 * clamp(gainScale, 0, 1.2), t + 0.022);
-    src.connect(env);
+    env.gain.linearRampToValueAtTime(targetGain, t + 0.022);
     env.connect(this.nodes.hornBus);
-    src.start(t);
+
+    const buf = this.buffers.get('horn-loop');
+    const sources = [];
+    let filter = null;
+    if (buf) {
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.connect(env);
+      src.start(t);
+      sources.push(src);
+    } else {
+      // Sustained dual-tone horn fallback (Indian highway/car horn interval)
+      filter = c.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1850;
+      filter.Q.value = 1.2;
+      filter.connect(env);
+      for (const freq of [392, 494]) {
+        const osc = c.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.value = freq;
+        const g = c.createGain();
+        g.gain.value = 0.24;
+        osc.connect(g);
+        g.connect(filter);
+        osc.start(t);
+        sources.push(osc);
+      }
+    }
+
     let stopped = false;
     const stop = () => {
       if (stopped) return;
@@ -492,8 +518,16 @@ export class EngineAudio {
       const now = c.currentTime;
       env.gain.cancelScheduledValues(now);
       env.gain.setTargetAtTime(0.0001, now, 0.018);
-      try { src.stop(now + 0.08); } catch { /* ignore */ }
-      setTimeout(() => { try { env.disconnect(); src.disconnect(); } catch { /* ignore */ } }, 120);
+      for (const s of sources) {
+        try { s.stop(now + 0.08); } catch { /* ignore */ }
+      }
+      setTimeout(() => {
+        try {
+          env.disconnect();
+          if (filter) filter.disconnect();
+          for (const s of sources) s.disconnect();
+        } catch { /* ignore */ }
+      }, 120);
     };
     return { stop };
   }

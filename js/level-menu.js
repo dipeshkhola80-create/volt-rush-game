@@ -91,7 +91,7 @@ export class LevelMenu {
         <button type="button" class="vm-item vm-item-play active" data-action="play">
           <span class="vm-item-fx" aria-hidden="true"><i class="vm-shard sh1"></i><i class="vm-shard sh2"></i><i class="vm-shard sh3"></i></span>
           <span class="vm-item-label">FREE RIDE</span>
-          <span class="vm-play-sub">AUTO · START DRIVING</span>
+          <span class="vm-play-sub">HIGHWAY · START DRIVING</span>
         </button>
         <button type="button" class="vm-item" data-action="career" aria-expanded="false" aria-controls="vm-career-drawer">
           <span class="vm-item-fx" aria-hidden="true"><i class="vm-shard sh1"></i><i class="vm-shard sh2"></i><i class="vm-shard sh3"></i></span>
@@ -220,7 +220,7 @@ export class LevelMenu {
       btn.addEventListener('click', () => {
         this._setActive(action);
         if (action === 'play') {
-          this.launchCity(null);
+          this.launch(null);
         } else if (action === 'career') {
           this.setCareerOpen(!this.careerOpen);
         } else if (action === 'garage') {
