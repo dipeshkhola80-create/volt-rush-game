@@ -371,20 +371,21 @@ export class Game {
     return this.remote;
   }
 
-  // Loads road scenery, post-processing, showroom garage & city world progressively in the background
-  // after the menu is already usable with the starter car and road.
+  // Loads road scenery, post-processing & optional cloud sync progressively after the menu is usable.
+  // Garage showroom and City World load lazily on demand (with their loading overlay) to keep initial load fast.
   warmBackgroundAssets() {
     if (this.bgWarmStarted) return;
     this.bgWarmStarted = true;
-    const schedule = fn => {
-      if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 600 });
-      else setTimeout(fn, 140);
+    const schedule = (fn, delay = 220) => {
+      setTimeout(() => {
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 1200 });
+        else fn();
+      }, delay);
     };
     const steps = [
       () => this.road?.ensureScenery(),
       () => this.ensureEffects(),
-      () => { if (!this.hasStartedGameplay) return this.ensureGarage(); },
-      () => { if (!this.hasStartedGameplay) return this.ensureCityWorld(); },
+      () => this.store?.initCloudSync?.(),
     ];
     const runNext = idx => {
       if (idx >= steps.length) return;
@@ -393,7 +394,7 @@ export class Game {
           Promise.resolve(steps[idx]()).catch(() => {});
         } catch { /* background warmup never breaks gameplay */ }
         runNext(idx + 1);
-      });
+      }, idx === 0 ? 180 : 350);
     };
     runNext(0);
   }

@@ -60,13 +60,24 @@ function makeRoadTexture(withCrosswalk = false) {
     g.fillRect(cx - 48, 0, 96, 1024);
   }
 
-  // Fine asphalt grain
+  // Fine asphalt grain via direct ImageData write (far faster than thousands of fillRect calls)
   const rnd = mulberry32(withCrosswalk ? 19 : 7);
-  for (let i = 0; i < 8500; i++) {
+  const img = g.getImageData(0, 0, 512, 1024);
+  const d = img.data;
+  for (let i = 0; i < 6500; i++) {
+    const x = (rnd() * 511) | 0;
+    const y = (rnd() * 1023) | 0;
     const v = 46 + ((rnd() * 34) | 0);
-    g.fillStyle = `rgba(${v},${v},${v + 3},0.48)`;
-    g.fillRect(rnd() * 512, rnd() * 1024, 2, 2);
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const idx = (((y + dy) * 512) + (x + dx)) * 4;
+        d[idx] = ((d[idx] * 133) + (v * 122)) >> 8;
+        d[idx + 1] = ((d[idx + 1] * 133) + (v * 122)) >> 8;
+        d[idx + 2] = ((d[idx + 2] * 133) + ((v + 3) * 122)) >> 8;
+      }
+    }
   }
+  g.putImageData(img, 0, 0);
 
   // White shoulder edge lines + dashed white dividers across all 4 one-way lanes (no yellow center line)
   g.fillStyle = '#f2f2ef';
@@ -101,11 +112,22 @@ function makeSidewalkTexture() {
   g.fillStyle = '#c4c2bc';
   g.fillRect(0, 0, 256, 512);
   const rnd = mulberry32(42);
-  for (let i = 0; i < 2400; i++) {
+  const img = g.getImageData(0, 0, 256, 512);
+  const d = img.data;
+  for (let i = 0; i < 2000; i++) {
+    const x = (rnd() * 253) | 0;
+    const y = (rnd() * 509) | 0;
     const v = 172 + ((rnd() * 34) | 0);
-    g.fillStyle = `rgba(${v},${v - 2},${v - 5},0.35)`;
-    g.fillRect(rnd() * 256, rnd() * 512, 3, 3);
+    for (let dy = 0; dy < 3; dy++) {
+      for (let dx = 0; dx < 3; dx++) {
+        const idx = (((y + dy) * 256) + (x + dx)) * 4;
+        d[idx] = ((d[idx] * 166) + (v * 90)) >> 8;
+        d[idx + 1] = ((d[idx + 1] * 166) + ((v - 2) * 90)) >> 8;
+        d[idx + 2] = ((d[idx + 2] * 166) + ((v - 5) * 90)) >> 8;
+      }
+    }
   }
+  g.putImageData(img, 0, 0);
   // Concrete paving slabs
   g.strokeStyle = 'rgba(95,94,90,0.45)';
   g.lineWidth = 2;

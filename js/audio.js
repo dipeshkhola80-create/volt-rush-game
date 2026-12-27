@@ -305,7 +305,7 @@ export class EngineAudio {
     try {
       const a = new Audio(MENU_MUSIC_URL);
       a.loop = true;
-      a.preload = 'auto';
+      a.preload = 'none';
       a.volume = MENU_MUSIC_VOL;
       a.muted = this.effectivelyMuted;
       a.addEventListener('play', () => {

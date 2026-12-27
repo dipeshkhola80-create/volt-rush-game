@@ -1,8 +1,6 @@
 // Local-first player profile store with optional Firebase Firestore sync (users/{uid}).
 // Works completely offline / without Firebase using localStorage, and cleanly migrates legacy volt-rush-unlocked.
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { onAuthStateChanged } from 'firebase/auth';
-import { db, auth } from './firebase.js';
+// Firebase SDK modules are loaded lazily in the background after first paint to keep initial load fast.
 import { getCarById, computeEffectiveSpec, sanitizeCustomization, sanitizeUpgrades } from './catalog.js';
 import {
   applyCreditDelta,
@@ -88,10 +86,43 @@ export class ProfileStore {
     this.cloudLoadedUid = null;
     this.cloudReady = false;
     this.cgDataSynced = false;
+    this._fb = null;
+    this._fbPromise = null;
+    this._cloudStarted = false;
+  }
 
-    if (!isPlaygamaBuild() && auth) {
+  _ensureFirebase() {
+    if (isPlaygamaBuild()) return Promise.resolve(null);
+    if (this._fb) return Promise.resolve(this._fb);
+    if (!this._fbPromise) {
+      this._fbPromise = Promise.all([
+        import('./firebase.js'),
+        import('firebase/firestore'),
+        import('firebase/auth'),
+      ]).then(([fbMod, fsMod, authMod]) => {
+        if (!fbMod?.auth || !fbMod?.db) return null;
+        this._fb = {
+          db: fbMod.db,
+          auth: fbMod.auth,
+          doc: fsMod.doc,
+          getDoc: fsMod.getDoc,
+          setDoc: fsMod.setDoc,
+          onAuthStateChanged: authMod.onAuthStateChanged,
+        };
+        return this._fb;
+      }).catch(() => null);
+    }
+    return this._fbPromise;
+  }
+
+  // Starts optional Firebase Auth listener & cloud profile sync asynchronously after the menu is usable.
+  initCloudSync() {
+    if (isPlaygamaBuild() || this._cloudStarted) return;
+    this._cloudStarted = true;
+    this._ensureFirebase().then(fb => {
+      if (!fb?.auth) return;
       try {
-        onAuthStateChanged(auth, user => {
+        fb.onAuthStateChanged(fb.auth, user => {
           const nextUid = user?.uid || null;
           const nextAnon = user ? Boolean(user.isAnonymous) : true;
           const switchedAccount = Boolean(
@@ -112,7 +143,7 @@ export class ProfileStore {
       } catch {
         // Offline / Firebase unavailable — stay in local-only mode.
       }
-    }
+    });
   }
 
   // Safely merges any existing CrazyGames Data Module save with local progress once SDK init finishes.
@@ -485,9 +516,11 @@ export class ProfileStore {
   async pullFromCloud(uid, allowLocalMerge = true) {
     if (!uid) return;
     this.cloudLoadedUid = uid;
+    const fb = await this._ensureFirebase();
+    if (!fb) return;
     try {
-      const ref = doc(db, 'users', uid);
-      const snap = await getDoc(ref);
+      const ref = fb.doc(fb.db, 'users', uid);
+      const snap = await fb.getDoc(ref);
       if (snap.exists()) {
         const next = allowLocalMerge
           ? mergeProfiles(this.profile, snap.data())
@@ -529,8 +562,10 @@ export class ProfileStore {
   async _pushNow(uid) {
     if (!uid) return;
     const p = this.profile;
+    const fb = await this._ensureFirebase();
+    if (!fb) return;
     try {
-      await setDoc(doc(db, 'users', uid), {
+      await fb.setDoc(fb.doc(fb.db, 'users', uid), {
         uid,
         credits: p.credits,
         ownedCars: p.ownedCars,

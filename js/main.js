@@ -87,20 +87,36 @@ menu.onOpenGarage = async tab => {
 };
 
 let mpUI = null;
-let mpInitPromise = Promise.resolve(false);
+let mpInitPromise = null;
+const hasInviteParam = !isPlaygama && /[?&](?:roomCode|roomId|room)=/i.test(location.search);
+
+const ensureMultiplayerUI = () => {
+  if (isPlaygama) return Promise.resolve(null);
+  if (mpUI) return Promise.resolve(mpUI);
+  if (!mpInitPromise) {
+    mpInitPromise = Promise.all([
+      import('./multiplayer.js'),
+      import('./mp-ui.js'),
+    ]).then(([{ MultiplayerClient }, { MultiplayerUI }]) => {
+      const mpClient = new MultiplayerClient();
+      mpUI = new MultiplayerUI(game, mpClient, menu);
+      game.mp = mpClient;
+      game.mpUI = mpUI;
+      game.syncAppearanceToMultiplayer();
+      return mpUI;
+    }).catch(() => {
+      mpInitPromise = null;
+      return null;
+    });
+  }
+  return mpInitPromise;
+};
+
 if (!isPlaygama) {
-  mpInitPromise = Promise.all([
-    import('./multiplayer.js'),
-    import('./mp-ui.js'),
-  ]).then(([{ MultiplayerClient }, { MultiplayerUI }]) => {
-    const mpClient = new MultiplayerClient();
-    mpUI = new MultiplayerUI(game, mpClient, menu);
-    game.mp = mpClient;
-    game.mpUI = mpUI;
-    game.syncAppearanceToMultiplayer();
-    menu.onMultiplayer = () => mpUI.open();
-    return mpUI.initLaunchFlow();
-  }).catch(() => false);
+  menu.onMultiplayer = async () => {
+    const ui = await ensureMultiplayerUI();
+    if (ui) ui.open();
+  };
 } else {
   menu.onMultiplayer = null;
 }
@@ -113,8 +129,27 @@ const notifyPlaygamaReady = () => {
   playgama.sendGameReady();
 };
 
+const handleDirectLaunchParams = launched => {
+  if (launched) return;
+  if (/[?&]garage=1/.test(location.search)) menu.onOpenGarage('garage');
+  else if (/[?&]stage=city\b/i.test(location.search)) {
+    const camMatch = location.search.match(/[?&]cam=([a-z]+)/i);
+    if (camMatch) game.rig.setModeByName(camMatch[1].toUpperCase());
+    const chMatch = location.search.match(/[?&]cityChallenge=(\d+)/i);
+    menu.launchCity(chMatch ? Number(chMatch[1]) : null);
+    const todMatch = location.search.match(/[?&]tod=([a-z]+)/i);
+    if (todMatch) game.tod.set(todMatch[1].toLowerCase(), true);
+  } else if (/[?&]autostart=1/.test(location.search)) {
+    const camMatch = location.search.match(/[?&]cam=([a-z]+)/i);
+    if (camMatch) game.rig.setModeByName(camMatch[1].toUpperCase());
+    menu.launch(null);
+    const todMatch = location.search.match(/[?&]tod=([a-z]+)/i);
+    if (todMatch) game.tod.set(todMatch[1].toLowerCase(), true);
+  }
+};
+
 // Show the menu and mark the game usable as soon as the starter car + road frame paints,
-// then load scenery, showroom garage, city world & post-processing in the background.
+// then progressively warm scenery, effects, cloud sync, and platform SDK in the background.
 requestAnimationFrame(() => {
   game.warmBackgroundAssets();
   if (isPlaygama) {
@@ -123,33 +158,31 @@ requestAnimationFrame(() => {
       if (store.syncFromCrazyGamesData()) game.applySelectedCar();
       notifyPlaygamaReady();
     }).catch(() => notifyPlaygamaReady());
+    return;
   }
-});
 
-mpInitPromise.then(launched => {
-  if (!isPlaygama) {
-    if (store.syncFromCrazyGamesData()) game.applySelectedCar();
-    crazyGames.loadingStop();
+  // Mark game ready immediately for normal website / free-play loads
+  crazyGames.loadingStop();
+
+  if (hasInviteParam) {
+    ensureMultiplayerUI()
+      .then(ui => (ui ? ui.initLaunchFlow() : false))
+      .then(launched => {
+        if (store.syncFromCrazyGamesData()) game.applySelectedCar();
+        handleDirectLaunchParams(launched);
+      })
+      .catch(() => handleDirectLaunchParams(false));
+  } else {
+    handleDirectLaunchParams(false);
+    // Sync CrazyGames SDK settings/data & optional instant multiplayer in background without stalling load
+    crazyGames.init().then(() => {
+      if (store.syncFromCrazyGamesData()) game.applySelectedCar();
+      game.audio.setPlatformMuted(crazyGames.isAudioMutedByPlatform());
+      if (crazyGames.isInstantMultiplayer()) {
+        ensureMultiplayerUI().then(ui => ui?.initLaunchFlow?.()).catch(() => {});
+      }
+    }).catch(() => {});
   }
-  if (!launched && /[?&]garage=1/.test(location.search)) menu.onOpenGarage('garage');
-  else if (!launched && /[?&]stage=city\b/i.test(location.search)) {
-    const camMatch = location.search.match(/[?&]cam=([a-z]+)/i);
-    if (camMatch) game.rig.setModeByName(camMatch[1].toUpperCase());
-    const chMatch = location.search.match(/[?&]cityChallenge=(\d+)/i);
-    menu.launchCity(chMatch ? Number(chMatch[1]) : null);
-    const todMatch = location.search.match(/[?&]tod=([a-z]+)/i);
-    if (todMatch) game.tod.set(todMatch[1].toLowerCase(), true);
-  }
-  else if (!launched && /[?&]autostart=1/.test(location.search)) {
-    const camMatch = location.search.match(/[?&]cam=([a-z]+)/i);
-    if (camMatch) game.rig.setModeByName(camMatch[1].toUpperCase());
-    menu.launch(null);
-    const todMatch = location.search.match(/[?&]tod=([a-z]+)/i);
-    if (todMatch) game.tod.set(todMatch[1].toLowerCase(), true);
-  }
-}).catch(() => {
-  if (!isPlaygama) crazyGames.loadingStop();
-  if (/[?&]garage=1/.test(location.search)) menu.onOpenGarage('garage');
 });
 
 addEventListener('pointerdown', () => game.audio.unlock(), { once: true });
