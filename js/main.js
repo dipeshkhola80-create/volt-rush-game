@@ -43,12 +43,14 @@ if (isPlaygama) {
 
 if (touch) {
   game.createTouchControls = controls => new TouchControls(controls);
-  document.getElementById('hint').textContent = 'RACE gas · BRAKE stop · Wheel steer';
+  document.getElementById('hint').textContent = '◀ ▶ Steer · GAS/BRAKE · NOS · DRIFT';
   document.querySelectorAll('[title]').forEach(el => {
     const t = el.getAttribute('title');
     if (t && /\([^)]*\)/.test(t)) el.removeAttribute('title');
   });
 }
+
+store.onSaved?.(() => game.showSaveToast?.());
 
 document.getElementById('hud').style.display = 'block';
 const menu = new LevelMenu(game, store);
@@ -200,6 +202,80 @@ if (hudCamBtn) {
     game.applyCam();
   });
 }
+const hudFullBtn = document.getElementById('hud-full');
+if (hudFullBtn) {
+  hudFullBtn.addEventListener('click', () => {
+    hudFullBtn.blur();
+    game.toggleFullscreen();
+  });
+}
+const hudPhotoBtn = document.getElementById('hud-photo');
+if (hudPhotoBtn) {
+  hudPhotoBtn.addEventListener('click', () => {
+    hudPhotoBtn.blur();
+    game.togglePhotoMode();
+  });
+}
+const photoShotBtn = document.getElementById('photo-shot');
+if (photoShotBtn) {
+  photoShotBtn.addEventListener('click', () => {
+    photoShotBtn.blur();
+    game.captureScreenshot();
+  });
+}
+const photoExitBtn = document.getElementById('photo-exit');
+if (photoExitBtn) {
+  photoExitBtn.addEventListener('click', () => {
+    photoExitBtn.blur();
+    game.exitPhotoMode();
+  });
+}
+const rotateDismissBtn = document.getElementById('rotate-dismiss');
+if (rotateDismissBtn) {
+  rotateDismissBtn.addEventListener('click', () => {
+    document.getElementById('rotate-overlay')?.classList.add('dismissed');
+  });
+}
+// Drag on canvas to orbit in Photo Mode
+{
+  let photoDrag = false;
+  let lastX = 0;
+  let lastY = 0;
+  const appEl = document.getElementById('app');
+  if (appEl) {
+    appEl.addEventListener('pointerdown', e => {
+      if (!game.photoMode) return;
+      photoDrag = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    addEventListener('pointermove', e => {
+      if (!photoDrag || !game.photoMode) return;
+      game.photoYaw -= (e.clientX - lastX) * 0.008;
+      game.photoPitch = Math.max(0.05, Math.min(0.95, game.photoPitch + (e.clientY - lastY) * 0.006));
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    addEventListener('pointerup', () => { photoDrag = false; });
+  }
+}
+const bindPauseQuick = (id, fn) => {
+  const b = document.getElementById(id);
+  if (!b) return;
+  b.addEventListener('click', () => {
+    b.blur();
+    fn();
+    game.syncPauseStats();
+  });
+};
+bindPauseQuick('ps-time-btn', () => game.tod?.next());
+bindPauseQuick('ps-weather-btn', () => game.cycleWeather());
+bindPauseQuick('ps-lights-btn', () => {
+  game.cockpitSystems.lowBeam = !game.cockpitSystems.lowBeam;
+  if (!game.cockpitSystems.lowBeam) game.cockpitSystems.highBeam = false;
+  game.syncCockpitSystems();
+});
+bindPauseQuick('ps-full-btn', () => game.toggleFullscreen());
 const hudEbrakeBtn = document.getElementById('hud-ebrake');
 if (hudEbrakeBtn) {
   const stopEbrake = () => {

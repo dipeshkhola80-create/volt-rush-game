@@ -74,15 +74,25 @@ export const INTERIOR_COLORS = [
   { id: 'carbon-gold', label: 'Carbon & Gold', price: 1800, dash: 0x0e0f12, seat: 0x181a1e, trim: 0x5a4822, accent: 0xffc842 },
 ];
 
+export const UNDERGLOW_COLORS = [
+  { id: 'none', label: 'Off', hex: 0x000000, price: 0 },
+  { id: 'cyan', label: 'Electric Cyan', hex: 0x00e5ff, price: 0 },
+  { id: 'violet', label: 'Hyper Violet', hex: 0xd946ef, price: 450 },
+  { id: 'lime', label: 'Volt Lime', hex: 0x4ade80, price: 450 },
+  { id: 'amber', label: 'Solar Amber', hex: 0xffb800, price: 500 },
+  { id: 'crimson', label: 'Pulse Red', hex: 0xff2b45, price: 550 },
+  { id: 'ice', label: 'Ice White', hex: 0xe6f6ff, price: 650 },
+];
+
 export const UPGRADE_DEFS = [
-  { id: 'engine', label: 'Engine Block', short: 'ENGINE', maxLevel: 5, baseCost: 650, stepMult: 1.65, desc: '+Power & acceleration' },
-  { id: 'turbo', label: 'Turbocharger', short: 'TURBO', maxLevel: 5, baseCost: 750, stepMult: 1.7, desc: '+Top speed & mid-range boost' },
-  { id: 'transmission', label: 'Transmission', short: 'GEARBOX', maxLevel: 5, baseCost: 600, stepMult: 1.6, desc: 'Faster shifts & launch ratio' },
-  { id: 'brakes', label: 'Carbon Brakes', short: 'BRAKES', maxLevel: 5, baseCost: 500, stepMult: 1.55, desc: 'Shorter stopping distance' },
-  { id: 'tyres', label: 'Racing Tyres', short: 'TYRES', maxLevel: 5, baseCost: 550, stepMult: 1.6, desc: '+Longitudinal & corner grip' },
-  { id: 'suspension', label: 'Suspension', short: 'SUSP.', maxLevel: 5, baseCost: 580, stepMult: 1.6, desc: '+Agility & lane response' },
-  { id: 'aero', label: 'Aerodynamics', short: 'AERO', maxLevel: 5, baseCost: 620, stepMult: 1.65, desc: '-Drag & high-speed stability' },
-  { id: 'ecu', label: 'ECU Tuning', short: 'ECU', maxLevel: 5, baseCost: 700, stepMult: 1.7, desc: '+Redline & torque curve' },
+  { id: 'engine', label: 'Engine Block', short: 'ENGINE', maxLevel: 5, baseCost: 450, stepMult: 1.65, desc: '+Power & acceleration' },
+  { id: 'turbo', label: 'Turbocharger', short: 'TURBO', maxLevel: 5, baseCost: 550, stepMult: 1.7, desc: '+Top speed & mid-range boost' },
+  { id: 'transmission', label: 'Transmission', short: 'GEARBOX', maxLevel: 5, baseCost: 450, stepMult: 1.6, desc: 'Faster shifts & launch ratio' },
+  { id: 'brakes', label: 'Carbon Brakes', short: 'BRAKES', maxLevel: 5, baseCost: 350, stepMult: 1.55, desc: 'Shorter stopping distance' },
+  { id: 'tyres', label: 'Racing Tyres', short: 'TYRES', maxLevel: 5, baseCost: 400, stepMult: 1.6, desc: '+Longitudinal & corner grip' },
+  { id: 'suspension', label: 'Suspension', short: 'SUSP.', maxLevel: 5, baseCost: 420, stepMult: 1.6, desc: '+Agility & lane response' },
+  { id: 'aero', label: 'Aerodynamics', short: 'AERO', maxLevel: 5, baseCost: 450, stepMult: 1.65, desc: '-Drag & high-speed stability' },
+  { id: 'ecu', label: 'ECU Tuning', short: 'ECU', maxLevel: 5, baseCost: 500, stepMult: 1.7, desc: '+Redline & torque curve' },
 ];
 
 export function getUpgradePrice(upgradeId, currentLevel) {
@@ -414,6 +424,9 @@ export function getWindowTint(id) {
 export function getInteriorColor(id) {
   return INTERIOR_COLORS.find(i => i.id === id) || INTERIOR_COLORS[0];
 }
+export function getUnderglow(id) {
+  return UNDERGLOW_COLORS.find(u => u.id === id) || UNDERGLOW_COLORS[0];
+}
 
 export function defaultUpgrades() {
   const out = {};
@@ -431,7 +444,14 @@ export function defaultCustomization(car = CARS[0]) {
     bodyKitId: b.defaultBodyKit,
     tintId: b.defaultTint,
     interiorId: b.defaultInterior,
+    underglowId: 'none',
+    plateText: 'VOLT 01',
   };
+}
+
+function cleanPlate(raw) {
+  const s = String(raw || '').toUpperCase().replace(/[^A-Z0-9 -]/g, '').trim().slice(0, 8);
+  return s || 'VOLT 01';
 }
 
 export function sanitizeCustomization(raw, car = CARS[0]) {
@@ -445,6 +465,8 @@ export function sanitizeCustomization(raw, car = CARS[0]) {
     bodyKitId: BODY_KITS.some(b => b.id === raw.bodyKitId) ? raw.bodyKitId : d.bodyKitId,
     tintId: WINDOW_TINTS.some(t => t.id === raw.tintId) ? raw.tintId : d.tintId,
     interiorId: INTERIOR_COLORS.some(i => i.id === raw.interiorId) ? raw.interiorId : d.interiorId,
+    underglowId: UNDERGLOW_COLORS.some(u => u.id === raw.underglowId) ? raw.underglowId : d.underglowId,
+    plateText: cleanPlate(raw.plateText ?? d.plateText),
   };
 }
 
@@ -552,5 +574,7 @@ export function encodeCustomizationSummary(custom) {
     spoilerId: custom.spoilerId,
     bodyKitId: custom.bodyKitId,
     tintId: custom.tintId,
+    underglowId: custom.underglowId || 'none',
+    plateText: custom.plateText || 'VOLT 01',
   };
 }

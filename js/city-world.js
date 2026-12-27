@@ -60,6 +60,10 @@ function makeFacadeTex(style) {
     { wall: '#b8c4cf', trim: '#637180', win: '#22364a', lit: '#c9e8ff', shop: '#1d5e58' },
     { wall: '#c79c7e', trim: '#7a5842', win: '#2e3e52', lit: '#ffd994', shop: '#2b3d59' },
     { wall: '#d5dde6', trim: '#536273', win: '#1f3b58', lit: '#e3f3ff', shop: '#2a3342' },
+    { wall: '#e2d7c8', trim: '#6c625a', win: '#26384c', lit: '#ffd88a', shop: '#3e5436' },
+    { wall: '#8ea0b2', trim: '#414f5e', win: '#1b2c3d', lit: '#9be7ff', shop: '#222b38' },
+    { wall: '#b9897d', trim: '#6a463d', win: '#273545', lit: '#ffdfa0', shop: '#1f3e5c' },
+    { wall: '#cfd3d6', trim: '#4b5563', win: '#1a2e45', lit: '#ffe8b0', shop: '#7d3a2c' },
   ];
   const p = palettes[style % palettes.length];
   return makeCanvasTex(256, 256, (g, w, h) => {
@@ -148,7 +152,19 @@ const SIGN_COLORS = {
   PARKING: ['#124c8a', '#ffffff'],
   GARAGE: ['#263242', '#ffd23a'],
   METRO: ['#1a3560', '#8ef0ff'],
+  DINER: ['#9e2a2b', '#ffefbd'],
+  ARCADE: ['#3c1a5b', '#67e8f9'],
+  BOOKS: ['#4a3426', '#f7ebd8'],
+  TECH: ['#13293d', '#38bdf8'],
+  GYM: ['#23272e', '#a3e635'],
+  PIZZA: ['#991b1b', '#fef08a'],
+  CINEMA: ['#3f1328', '#fde68a'],
+  MUSIC: ['#1e3a5f', '#f472b6'],
+  BANK: ['#1e293b', '#e2e8f0'],
+  AUTO: ['#3b3f46', '#fb923c'],
 };
+
+const ALT_SIGN_NAMES = ['DINER', 'ARCADE', 'BOOKS', 'TECH', 'GYM', 'PIZZA', 'CINEMA', 'MUSIC', 'BANK', 'AUTO'];
 
 export class CityWorld {
   constructor(scene) {
@@ -175,10 +191,13 @@ export class CityWorld {
     this._buildStructures();
     this._buildParkedCars();
     this._buildStreetlights();
+    this._buildTrafficLights();
     this._buildPerimeterGuardrails();
     this._buildOuterSkyline();
     this._buildParkingMarker();
     this._buildCheckpointsGroup();
+    this._buildFreeRideCoins();
+    this._buildDynamicTrafficAndPeds();
   }
 
   _buildGroundAndRoads() {
@@ -389,7 +408,7 @@ export class CityWorld {
   }
 
   _buildStructures() {
-    const facadeMats = [0, 1, 2, 3].map(s =>
+    const facadeMats = [0, 1, 2, 3, 4, 5, 6, 7].map(s =>
       new THREE.MeshStandardMaterial({
         map: makeFacadeTex(s),
         roughness: 0.62,
@@ -397,13 +416,17 @@ export class CityWorld {
       })
     );
     const roofMat = new THREE.MeshStandardMaterial({ color: 0x454b54, roughness: 0.92 });
-    const awningColors = [0xa82e2e, 0x1e5c52, 0x2a4570, 0x996523];
+    const bracketMat = new THREE.MeshStandardMaterial({ color: 0x22262e, roughness: 0.7, metalness: 0.45 });
+    const propMat = new THREE.MeshStandardMaterial({ color: 0x626a75, roughness: 0.85, metalness: 0.25 });
+    const awningColors = [0xa82e2e, 0x1e5c52, 0x2a4570, 0x996523, 0x4a2f6e, 0x2d6a4f];
 
+    let bIdx = 0;
     for (const s of CITY_STRUCTURES) {
       if (s.kind === 'fountain') continue;
       const w = s.hw * 2;
       const d = s.hd * 2;
-      const fm = facadeMats[s.style % facadeMats.length];
+      const fIdx = (s.style * 2 + bIdx) % facadeMats.length;
+      const fm = facadeMats[fIdx];
       const mats = [fm, fm, roofMat, roofMat, fm, fm];
 
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, s.h, d), mats);
@@ -413,35 +436,57 @@ export class CityWorld {
       this.group.add(mesh);
 
       // Rooftop parapet trim
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.55, d + 0.5), roofMat);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.52, d + 0.45), roofMat);
       cap.position.set(s.x, s.h + 0.3, s.z);
       this.group.add(cap);
 
-      // Subtle glowing rooftop sign accent for night/sunset atmosphere
-      if (s.sign) {
-        const [bg, fg] = SIGN_COLORS[s.sign] || ['#1a2333', '#ffffff'];
-        const signMat = new THREE.MeshBasicMaterial({ map: makeSignTex(s.sign, bg, fg) });
-        const sw = Math.min(w * 0.78, 8.8);
-        const sh = sw * 0.25;
+      // Rooftop AC units & small water tank props for skyline variety
+      const ac = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.0, 1.6), propMat);
+      ac.position.set(s.x + ((bIdx % 2) ? -w * 0.22 : w * 0.2), s.h + 0.88, s.z + ((bIdx % 3) ? -d * 0.18 : d * 0.15));
+      this.group.add(ac);
+      if (bIdx % 3 === 0) {
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 10), propMat);
+        tank.position.set(s.x - w * 0.18, s.h + 1.5, s.z - d * 0.16);
+        this.group.add(tank);
+      }
+
+      // Varied storefront signs flush on building facade (never floating or clipping trees)
+      const signLabel = s.sign ? (bIdx % 2 === 1 && s.sign !== 'PARKING' ? ALT_SIGN_NAMES[bIdx % ALT_SIGN_NAMES.length] : s.sign) : null;
+      if (signLabel) {
+        const [bg, fg] = SIGN_COLORS[signLabel] || ['#1a2333', '#ffffff'];
+        const signMat = new THREE.MeshBasicMaterial({ map: makeSignTex(signLabel, bg, fg) });
+        const sw = Math.min(w * 0.72, 8.2);
+        const sh = sw * 0.24;
         const signFront = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), signMat);
-        signFront.position.set(s.x, 4.9, s.z + s.hd + 0.12);
+        signFront.position.set(s.x, 4.65, s.z + s.hd + 0.08);
         this.group.add(signFront);
 
         const signBack = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), signMat);
         signBack.rotation.y = Math.PI;
-        signBack.position.set(s.x, 4.9, s.z - s.hd - 0.12);
+        signBack.position.set(s.x, 4.65, s.z - s.hd - 0.08);
         this.group.add(signBack);
 
-        // Storefront awning facing street
-        const awMat = new THREE.MeshStandardMaterial({
-          color: awningColors[s.style % awningColors.length],
-          roughness: 0.72,
-        });
-        const aw = new THREE.Mesh(new THREE.BoxGeometry(w * 0.85, 0.18, 1.5), awMat);
-        aw.position.set(s.x, 3.2, s.z + s.hd + 0.65);
-        aw.rotation.x = 0.25;
-        this.group.add(aw);
+        // Recessed awning attached flush to building front wall with dark mounting brackets
+        if (w >= 12) {
+          const awW = Math.min(w * 0.68, 9.6);
+          const awMat = new THREE.MeshStandardMaterial({
+            color: awningColors[fIdx % awningColors.length],
+            roughness: 0.72,
+          });
+          const aw = new THREE.Mesh(new THREE.BoxGeometry(awW, 0.14, 0.85), awMat);
+          aw.position.set(s.x, 3.15, s.z + s.hd + 0.35);
+          aw.rotation.x = 0.22;
+          this.group.add(aw);
+
+          // Support brackets connecting awning back directly into the wall face
+          for (const bx of [-awW * 0.42, awW * 0.42]) {
+            const br = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.45, 0.65), bracketMat);
+            br.position.set(s.x + bx, 2.95, s.z + s.hd + 0.28);
+            this.group.add(br);
+          }
+        }
       }
+      bIdx++;
     }
   }
 
@@ -696,6 +741,251 @@ export class CityWorld {
     }
   }
 
+  _buildTrafficLights() {
+    this.trafficLightLamps = { nsRed: [], nsGreen: [], ewRed: [], ewGreen: [] };
+    this.tlRedMatNS = new THREE.MeshBasicMaterial({ color: 0xff2b2b });
+    this.tlGreenMatNS = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+    this.tlRedMatEW = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+    this.tlGreenMatEW = new THREE.MeshBasicMaterial({ color: 0xff2b2b });
+    this.tlOffMat = new THREE.MeshBasicMaterial({ color: 0x1b2029 });
+
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x2e3540, metalness: 0.55, roughness: 0.5 });
+    const housingMat = new THREE.MeshStandardMaterial({ color: 0x161a21, roughness: 0.7 });
+    const junctions = [[-30, -30], [30, -30], [-30, 30], [30, 30]];
+    for (const [jx, jz] of junctions) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 5.8, 6), poleMat);
+      pole.position.set(jx + 7.8, 2.9, jz + 7.8);
+      this.group.add(pole);
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 0.12), poleMat);
+      arm.position.set(jx + 6.3, 5.65, jz + 7.8);
+      this.group.add(arm);
+
+      const boxNS = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.12, 0.28), housingMat);
+      boxNS.position.set(jx + 4.9, 5.55, jz + 7.95);
+      this.group.add(boxNS);
+
+      const rNS = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), this.tlRedMatNS);
+      rNS.position.set(jx + 4.9, 5.82, jz + 8.1);
+      const gNS = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), this.tlGreenMatNS);
+      gNS.position.set(jx + 4.9, 5.26, jz + 8.1);
+      this.group.add(rNS, gNS);
+
+      const boxEW = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.12, 0.46), housingMat);
+      boxEW.position.set(jx + 7.55, 5.55, jz + 5.1);
+      this.group.add(boxEW);
+
+      const rEW = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), this.tlRedMatEW);
+      rEW.position.set(jx + 7.4, 5.82, jz + 5.1);
+      const gEW = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), this.tlGreenMatEW);
+      gEW.position.set(jx + 7.4, 5.26, jz + 5.1);
+      this.group.add(rEW, gEW);
+    }
+  }
+
+  setTrafficLightPhase(nsGreen) {
+    if (!this.tlRedMatNS) return;
+    if (nsGreen) {
+      this.tlRedMatNS.color.setHex(0x2a1414);
+      this.tlGreenMatNS.color.setHex(0x22ff7a);
+      this.tlRedMatEW.color.setHex(0xff2b2b);
+      this.tlGreenMatEW.color.setHex(0x14261c);
+    } else {
+      this.tlRedMatNS.color.setHex(0xff2b2b);
+      this.tlGreenMatNS.color.setHex(0x14261c);
+      this.tlRedMatEW.color.setHex(0x2a1414);
+      this.tlGreenMatEW.color.setHex(0x22ff7a);
+    }
+  }
+
+  _buildFreeRideCoins() {
+    this.coinsGroup = new THREE.Group();
+    this.coinsGroup.visible = false;
+    this.group.add(this.coinsGroup);
+
+    const coinGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.14, 18);
+    coinGeo.rotateX(Math.PI / 2);
+    const coinMat = new THREE.MeshStandardMaterial({
+      color: 0xffd54a,
+      emissive: 0xffa800,
+      emissiveIntensity: 0.62,
+      metalness: 0.85,
+      roughness: 0.2,
+    });
+    const haloGeo = new THREE.RingGeometry(0.62, 0.92, 20);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xffe066,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    });
+    this.coinMeshes = [];
+    for (let i = 0; i < 10; i++) {
+      const holder = new THREE.Group();
+      const disc = new THREE.Mesh(coinGeo, coinMat);
+      disc.position.y = 0.92;
+      holder.add(disc);
+      const halo = new THREE.Mesh(haloGeo, haloMat);
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.y = 0.08;
+      holder.add(halo);
+      holder.visible = false;
+      this.coinsGroup.add(holder);
+      this.coinMeshes.push({ holder, disc, halo });
+    }
+  }
+
+  setCoins(coins) {
+    if (!this.coinsGroup) return;
+    if (!Array.isArray(coins) || !coins.length) {
+      this.coinsGroup.visible = false;
+      return;
+    }
+    this.coinsGroup.visible = true;
+    for (let i = 0; i < this.coinMeshes.length; i++) {
+      const slot = this.coinMeshes[i];
+      const c = coins[i];
+      if (!c || c.collected) {
+        slot.holder.visible = false;
+      } else {
+        slot.holder.visible = true;
+        slot.holder.position.set(c.x, 0, c.z);
+      }
+    }
+  }
+
+  _buildSimpleCarMesh(color, isPolice = false) {
+    const car = new THREE.Group();
+    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 10);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.9 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x1d2b3b, roughness: 0.16, metalness: 0.6 });
+    const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3cf });
+    const tailMat = new THREE.MeshBasicMaterial({ color: 0xd92626 });
+
+    const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.45 });
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.56, 4.2), bodyMat);
+    lower.position.y = 0.56;
+    lower.castShadow = true;
+    car.add(lower);
+
+    const cabinMat = isPolice ? new THREE.MeshStandardMaterial({ color: 0xf4f7fb, roughness: 0.28, metalness: 0.2 }) : bodyMat;
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.52, 2.2), cabinMat);
+    cabin.position.set(0, 1.06, 0.12);
+    cabin.castShadow = true;
+    car.add(cabin);
+
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.40, 2.02), glassMat);
+    glass.position.set(0, 1.06, 0.12);
+    car.add(glass);
+
+    for (const [wx, wz] of [[-0.92, -1.25], [0.92, -1.25], [-0.92, 1.25], [0.92, 1.25]]) {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.position.set(wx, 0.32, wz);
+      car.add(w);
+    }
+    for (const sx of [-0.62, 0.62]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.06), headMat);
+      hl.position.set(sx, 0.62, -2.11);
+      car.add(hl);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.06), tailMat);
+      tl.position.set(sx, 0.64, 2.11);
+      car.add(tl);
+    }
+
+    if (isPolice) {
+      const red = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.16, 0.28),
+        new THREE.MeshBasicMaterial({ color: 0xff2233 })
+      );
+      red.position.set(-0.32, 1.4, 0.1);
+      const blue = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.16, 0.28),
+        new THREE.MeshBasicMaterial({ color: 0x2288ff })
+      );
+      blue.position.set(0.32, 1.4, 0.1);
+      car.add(red, blue);
+      car.userData.sirenRed = red.material;
+      car.userData.sirenBlue = blue.material;
+    }
+    return car;
+  }
+
+  _buildDynamicTrafficAndPeds() {
+    this.movingCarsGroup = new THREE.Group();
+    this.group.add(this.movingCarsGroup);
+    this.movingCarMeshes = [];
+    const colors = [0xe8edf2, 0xc93b3b, 0x2f63a8, 0xd99b26, 0x22784f, 0x4b5563, 0xf05a1a, 0x1a8e9c];
+    for (let i = 0; i < 8; i++) {
+      const m = this._buildSimpleCarMesh(colors[i % colors.length], false);
+      m.visible = false;
+      this.movingCarsGroup.add(m);
+      this.movingCarMeshes.push(m);
+    }
+
+    this.policeCarMesh = this._buildSimpleCarMesh(0x111827, true);
+    this.policeCarMesh.visible = false;
+    this.group.add(this.policeCarMesh);
+
+    // Pedestrians strolling along safe footpaths
+    this.pedGroup = new THREE.Group();
+    this.group.add(this.pedGroup);
+    this.pedMeshes = [];
+    const shirtColors = [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0xec4899, 0x8b5cf6, 0xf8fafc, 0x14b8a6];
+    const headGeo = new THREE.SphereGeometry(0.18, 7, 6);
+    const bodyGeo = new THREE.CylinderGeometry(0.17, 0.22, 0.85, 7);
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6b89c, roughness: 0.8 });
+    for (let i = 0; i < 10; i++) {
+      const ped = new THREE.Group();
+      const torso = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: shirtColors[i % shirtColors.length], roughness: 0.85 }));
+      torso.position.y = 0.78;
+      const head = new THREE.Mesh(headGeo, skinMat);
+      head.position.y = 1.42;
+      ped.add(torso, head);
+      this.pedGroup.add(ped);
+      this.pedMeshes.push(ped);
+    }
+  }
+
+  syncMovingTraffic(cars) {
+    if (!this.movingCarMeshes) return;
+    for (let i = 0; i < this.movingCarMeshes.length; i++) {
+      const mesh = this.movingCarMeshes[i];
+      const data = cars?.[i];
+      if (!data) {
+        mesh.visible = false;
+      } else {
+        mesh.visible = true;
+        mesh.position.set(data.x, 0, data.z);
+        mesh.rotation.y = data.yaw;
+      }
+    }
+  }
+
+  syncPoliceCar(police, active) {
+    if (!this.policeCarMesh) return;
+    this.policeCarMesh.visible = Boolean(active && police);
+    if (active && police) {
+      this.policeCarMesh.position.set(police.x, 0, police.z);
+      this.policeCarMesh.rotation.y = police.yaw;
+    }
+  }
+
+  syncPedestrians(peds) {
+    if (!this.pedMeshes) return;
+    for (let i = 0; i < this.pedMeshes.length; i++) {
+      const mesh = this.pedMeshes[i];
+      const p = peds?.[i];
+      if (!p) {
+        mesh.visible = false;
+      } else {
+        mesh.visible = true;
+        mesh.position.set(p.x, 0.16 + Math.abs(Math.sin(this.t * 6 + i)) * 0.08, p.z);
+      }
+    }
+  }
+
   update(dt) {
     if (!this.group.visible) return;
     this.t += dt;
@@ -712,6 +1002,22 @@ export class CityWorld {
       const s = 1 + Math.sin(this.t * 5) * 0.09;
       this.cpRing.scale.set(s, s, 1);
       this.cpActiveMat.opacity = 0.72 + Math.sin(this.t * 4) * 0.16;
+    }
+    if (this.coinsGroup?.visible) {
+      for (let i = 0; i < this.coinMeshes.length; i++) {
+        const slot = this.coinMeshes[i];
+        if (!slot.holder.visible) continue;
+        slot.disc.rotation.y = this.t * 2.8 + i * 0.6;
+        slot.disc.position.y = 1.2 + Math.sin(this.t * 4 + i * 0.7) * 0.18;
+        const hs = 1 + Math.sin(this.t * 4 + i) * 0.1;
+        slot.halo.scale.set(hs, hs, 1);
+      }
+    }
+    if (this.policeCarMesh?.visible) {
+      const flash = Math.sin(this.t * 16) > 0;
+      const { sirenRed, sirenBlue } = this.policeCarMesh.userData;
+      if (sirenRed) sirenRed.color.setHex(flash ? 0xff1e2e : 0x3b0f14);
+      if (sirenBlue) sirenBlue.color.setHex(flash ? 0x0d213b : 0x1e8cff);
     }
   }
 }

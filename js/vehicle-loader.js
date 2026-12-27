@@ -62,6 +62,15 @@ const isHeadLightMat = name => /^light_white|headlight/i.test(name);
 const isTailLightMat = name => /^light_red|brakelight|taillight/i.test(name);
 const isRevLightMat = name => /reverselight/i.test(name);
 
+const WHEEL_TINTS = {
+  'sport-5': { color: 0xcbd2db, metalness: 0.85, roughness: 0.25 },
+  'turbine': { color: 0x3b424d, metalness: 0.78, roughness: 0.3 },
+  'mesh-bbs': { color: 0xd9a841, metalness: 0.88, roughness: 0.22 },
+  'forged-y': { color: 0x1e2228, metalness: 0.72, roughness: 0.28 },
+  'aero-blade': { color: 0x11151b, metalness: 0.55, roughness: 0.38 },
+  'carbon-disc': { color: 0x1c2735, metalness: 0.65, roughness: 0.24 },
+};
+
 export function applyExternalCustomization(refs, custom) {
   if (!refs) return;
   const paint = getPaint(custom?.paintId);
@@ -88,6 +97,34 @@ export function applyExternalCustomization(refs, custom) {
       m.roughness = 0.08;
       m.metalness = 0.25;
       m.needsUpdate = true;
+    }
+  }
+  if (refs.rimMats && refs.rimMats.length) {
+    const wt = WHEEL_TINTS[custom?.wheelId] || WHEEL_TINTS['sport-5'];
+    for (const m of refs.rimMats) {
+      m.color.setHex(wt.color);
+      m.metalness = wt.metalness;
+      m.roughness = wt.roughness;
+      m.needsUpdate = true;
+    }
+  }
+  if (refs.extSpoiler) {
+    const sid = custom?.spoilerId || 'none';
+    if (sid === 'none') {
+      refs.extSpoiler.visible = false;
+    } else {
+      refs.extSpoiler.visible = true;
+      const tall = sid === 'gt-wing' || sid === 'swan-neck' || sid === 'active-aero';
+      const bladeW = sid === 'lip' ? 0.72 : sid === 'ducktail' ? 0.84 : 1.04;
+      const yLift = sid === 'lip' ? -0.11 : sid === 'ducktail' ? -0.06 : 0.14;
+      refs.extSpoiler.position.y = (refs.extSpoilerBaseY || 0.86) + yLift;
+      if (refs.extSpoilerBlade) {
+        refs.extSpoilerBlade.scale.set(bladeW, sid === 'ducktail' ? 1.5 : 1.0, sid === 'lip' ? 0.55 : 1.0);
+        refs.extSpoilerBlade.rotation.x = sid === 'ducktail' ? -0.45 : -0.12;
+      }
+      if (refs.extSpoilerLegs) {
+        for (const leg of refs.extSpoilerLegs) leg.visible = tall;
+      }
     }
   }
 }
@@ -131,6 +168,11 @@ export function normalizeExternalModel(gltf, car, env, custom = null) {
     cabinMeshes: [],
     paintMats: [],
     glassMats: [],
+    rimMats: [],
+    extSpoiler: null,
+    extSpoilerBlade: null,
+    extSpoilerLegs: [],
+    extSpoilerBaseY: 0.86,
     headMat: null,
     tailMat: null,
     revMat: null,
@@ -140,6 +182,7 @@ export function normalizeExternalModel(gltf, car, env, custom = null) {
 
   const seenPaint = new Set();
   const seenGlass = new Set();
+  const seenRim = new Set();
 
   const wheelGroups = { fl: [], fr: [], rl: [], rr: [] };
 
@@ -191,6 +234,12 @@ export function normalizeExternalModel(gltf, car, env, custom = null) {
       const wm = lower.match(/wheel_(fl|fr|rl|rr)(?:_|$)/);
       if (wm) {
         wheelGroups[wm[1]].push(o);
+        if (/rim|alloy|spoke|hub/i.test(lower) || /rim|alloy|metal/i.test(String(mat?.name || ''))) {
+          if (mat && !seenRim.has(mat)) {
+            seenRim.add(mat);
+            refs.rimMats.push(mat);
+          }
+        }
       }
     }
   });
@@ -233,6 +282,28 @@ export function normalizeExternalModel(gltf, car, env, custom = null) {
   if (wheelRCount > 0) {
     refs.wheelR = wheelRSum / wheelRCount;
   }
+
+  // Optional attachable carbon rear spoiler so customization changes GLB silhouettes visibly
+  const postBox = new THREE.Box3().setFromObject(model);
+  const postSize = new THREE.Vector3();
+  postBox.getSize(postSize);
+  const spGroup = new THREE.Group();
+  const spMat = new THREE.MeshStandardMaterial({ color: 0x16191f, metalness: 0.45, roughness: 0.35 });
+  const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(postSize.x * 0.86, 0.055, 0.30), spMat);
+  spGroup.add(wingBlade);
+  const legGeo = new THREE.BoxGeometry(0.05, 0.24, 0.14);
+  const legL = new THREE.Mesh(legGeo, spMat);
+  legL.position.set(-postSize.x * 0.24, -0.12, 0.02);
+  const legR = new THREE.Mesh(legGeo, spMat);
+  legR.position.set(postSize.x * 0.24, -0.12, 0.02);
+  spGroup.add(legL, legR);
+  refs.extSpoilerBaseY = postSize.y * 0.68;
+  spGroup.position.set(0, refs.extSpoilerBaseY, postBox.max.z - 0.32);
+  root.add(spGroup);
+  refs.extSpoiler = spGroup;
+  refs.extSpoilerBlade = wingBlade;
+  refs.extSpoilerLegs = [legL, legR];
+  refs.cabinMeshes.push(spGroup);
 
   // Hide entire exterior shell in cockpit view (our dedicated Cockpit renders interior, wheel, mirrors & pillars)
   refs.cabinMeshes.push(model);

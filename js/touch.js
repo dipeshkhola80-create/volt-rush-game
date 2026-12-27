@@ -112,60 +112,87 @@ export class TouchControls {
   constructor(controls) {
     this.c = controls; this.mode = ''; this.t = controls.touch;
     this.wheelSteer = 0; this.arrowL = false; this.arrowR = false;
-    let pref = 'wheel';
+    let pref = 'arrows';
     try {
-      pref = (playgama.enabled ? playgama.dataGet('vr-steer') : localStorage.getItem('vr-steer')) || 'wheel';
+      pref = (playgama.enabled ? playgama.dataGet('vr-steer') : localStorage.getItem('vr-steer')) || 'arrows';
     } catch (e) { /* storage may be blocked */ }
-    this.steerMode = pref === 'arrows' ? 'arrows' : 'wheel';
+    this.steerMode = pref === 'wheel' ? 'wheel' : 'arrows';
 
     const root = this.root = el('div'); root.id = 'touch';
+    root.classList.add('idle');
     root.addEventListener('contextmenu', e => e.preventDefault());
+    this._idleTimer = null;
+    const wake = () => {
+      root.classList.remove('idle');
+      clearTimeout(this._idleTimer);
+      this._idleTimer = setTimeout(() => root.classList.add('idle'), 1700);
+    };
+    root.addEventListener('pointerdown', wake, { passive: true });
+    root.addEventListener('pointermove', wake, { passive: true });
 
-    // top button row
+    // Minimal top-corner semi-transparent icon controls (keeps road clear)
     const bar = el('div', 'tbar');
-    this.bCam = el('button', 'tb', 'CAM'); this.bMode = el('button', 'tb', 'AUTO'); this.bTime = el('button', 'tb', 'TIME'); this.bTraf = el('button', 'tb', 'TRAFFIC');
-    this.bSteer = el('button', 'tb', ''); this.bPause = el('button', 'tb', '❚❚'); this.bFull = el('button', 'tb', '⛶');
+    this.bCam = el('button', 'tb tb-ico', '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 8.5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7Zm13 2 5-2.5v8L16 13.5"/></svg>');
+    this.bCam.setAttribute('aria-label', 'Switch camera');
+    this.bSteer = el('button', 'tb tb-ico', '⇄');
+    this.bSteer.setAttribute('aria-label', 'Toggle steering mode');
+    this.bMode = el('button', 'tb tb-sm', 'AUTO');
+    this.bMode.setAttribute('aria-label', 'Toggle automatic or manual');
+    this.bFull = el('button', 'tb tb-ico', '⛶');
+    this.bFull.setAttribute('aria-label', 'Toggle fullscreen');
+    this.bPause = el('button', 'tb tb-ico', '❚❚');
     this.bPause.setAttribute('aria-label', 'Pause game');
-    this.bPause.setAttribute('title', 'Pause');
-    bar.append(this.bCam, this.bMode, this.bTime, this.bTraf, this.bSteer, this.bPause, this.bFull);
+    bar.append(this.bCam, this.bSteer, this.bMode, this.bFull, this.bPause);
     tap(this.bCam, () => controls.onCamera && controls.onCamera());
     tap(this.bMode, () => controls.onMode && controls.onMode());
-    tap(this.bTime, () => controls.onTime && controls.onTime());
-    tap(this.bTraf, () => controls.onDensity && controls.onDensity());
     tap(this.bSteer, () => this.setSteerMode(this.steerMode === 'wheel' ? 'arrows' : 'wheel'));
     tap(this.bPause, () => controls.onPause && controls.onPause());
     tap(this.bFull, () => this.fullscreen());
 
-    // steering: wheel or left/right arrows (bottom-left)
+    // steering: large thumb arrows (default) or wheel (bottom-left)
     this.wheel = el('div', 'wheel', WHEEL_SVG); this.svg = this.wheel.firstElementChild;
-    this.arrows = el('div', 'arrows'); const bl = el('button', 'arrow', '◀'), br = el('button', 'arrow', '▶'); this.arrows.append(bl, br);
+    this.arrows = el('div', 'arrows');
+    const bl = el('button', 'arrow', '◀'), br = el('button', 'arrow', '▶');
+    bl.setAttribute('aria-label', 'Steer left');
+    br.setAttribute('aria-label', 'Steer right');
+    this.arrows.append(bl, br);
     hold(bl, () => { this.arrowL = true; this.applySteer(); }, () => { this.arrowL = false; this.applySteer(); });
     hold(br, () => { this.arrowR = true; this.applySteer(); }, () => { this.arrowR = false; this.applySteer(); });
     this.initWheel();
 
-    // pedals (bottom-right): brake and race (accelerator)
+    // pedals (bottom-right): brake and gas
     const pedals = el('div', 'pedals');
-    const brake = el('button', 'pedal brake', '<span>BRAKE</span>'), gas = el('button', 'pedal gas', '<span>RACE</span>');
+    const brake = el('button', 'pedal brake', '<span>BRAKE</span>');
+    const gas = el('button', 'pedal gas', '<span>GAS</span>');
+    brake.setAttribute('aria-label', 'Brake');
+    gas.setAttribute('aria-label', 'Accelerate');
     pedals.append(brake, gas);
     hold(brake, () => { this.t.brake = 1; }, () => { this.t.brake = 0; });
     hold(gas, () => { this.t.throttle = 1; }, () => { this.t.throttle = 0; });
 
     // manual gear shift (only visible in MANUAL mode)
-    this.shift = el('div', 'shift'); const up = el('button', 'tb big', '▲ GEAR'), dn = el('button', 'tb big', '▼ GEAR'); this.shift.append(up, dn);
+    this.shift = el('div', 'shift'); const up = el('button', 'tb big', '▲'), dn = el('button', 'tb big', '▼');
+    up.setAttribute('aria-label', 'Shift up');
+    dn.setAttribute('aria-label', 'Shift down');
+    this.shift.append(up, dn);
     tap(up, () => controls.onShiftUp && controls.onShiftUp());
     tap(dn, () => controls.onShiftDown && controls.onShiftDown());
 
-    // dedicated press-and-hold horn button (easy thumb reach above pedals)
-    this.bHorn = el('button', 'horn-btn', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.8a9 9 0 0 1 0 12.4"/></svg><span>HORN</span>');
+    // right-side action cluster: NITRO, HANDBRAKE, HORN
+    this.bNitro = el('button', 'nitro-btn', '<span>NOS</span>');
+    this.bNitro.setAttribute('aria-label', 'Nitro boost');
+    hold(this.bNitro, () => { this.t.nitro = 1; }, () => { this.t.nitro = 0; });
+
+    this.bEbrake = el('button', 'ebrake-btn', '<span>BRAKE<br>HOLD</span>');
+    this.bEbrake.setAttribute('aria-label', 'Handbrake');
+    this.bEbrake.innerHTML = '<span>DRIFT</span>';
+    hold(this.bEbrake, () => { this.t.ebrake = 1; }, () => { this.t.ebrake = 0; });
+
+    this.bHorn = el('button', 'horn-btn', '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>');
     this.bHorn.setAttribute('aria-label', 'Horn');
     hold(this.bHorn, () => controls.onHornDown && controls.onHornDown(), () => controls.onHornUp && controls.onHornUp());
 
-    // dedicated high-power emergency brake button (right above Horn button)
-    this.bEbrake = el('button', 'ebrake-btn', '<span>E-BRAKE</span>');
-    this.bEbrake.setAttribute('aria-label', 'Emergency Brake');
-    hold(this.bEbrake, () => { this.t.ebrake = 1; }, () => { this.t.ebrake = 0; });
-
-    root.append(bar, this.wheel, this.arrows, this.bHorn, this.bEbrake, pedals, this.shift);
+    root.append(bar, this.wheel, this.arrows, this.bHorn, this.bNitro, this.bEbrake, pedals, this.shift);
     document.body.appendChild(root);
     this.setSteerMode(this.steerMode);
     addEventListener('blur', () => this.releaseAll());
@@ -175,13 +202,13 @@ export class TouchControls {
   setSteerMode(m) {
     this.steerMode = m; this.wheelRot = 0; this.wheelSteer = 0; this.arrowL = this.arrowR = false; this.paintWheel(); this.applySteer();
     this.wheel.style.display = m === 'wheel' ? 'block' : 'none'; this.arrows.style.display = m === 'arrows' ? 'flex' : 'none';
-    this.bSteer.textContent = m === 'wheel' ? '⟳ WHEEL' : '◀▶ ARROWS';
+    this.bSteer.textContent = m === 'wheel' ? '⟳' : '◀▶';
     if (playgama.enabled) playgama.dataSet('vr-steer', m);
     else { try { localStorage.setItem('vr-steer', m); } catch (e) { /* ignore */ } }
   }
   applySteer() { this.t.steer = clamp(this.wheelSteer || ((this.arrowR ? 1 : 0) - (this.arrowL ? 1 : 0)), -1, 1); }
   paintWheel() { this.svg.style.transform = `rotate(${this.wheelRot || 0}rad)`; }
-  releaseAll() { this.t.throttle = this.t.brake = this.t.ebrake = this.t.steer = 0; this.wheelSteer = 0; this.wheelRot = 0; this.arrowL = this.arrowR = false; this.paintWheel(); if (this.c.onHornUp) this.c.onHornUp(); }
+  releaseAll() { this.t.throttle = this.t.brake = this.t.ebrake = this.t.nitro = this.t.steer = 0; this.wheelSteer = 0; this.wheelRot = 0; this.arrowL = this.arrowR = false; this.paintWheel(); if (this.c.onHornUp) this.c.onHornUp(); }
 
   initWheel() {
     const MAX = 1.9, node = this.wheel; let pid = null, last = 0, raf = 0; this.wheelRot = 0;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Cockpit } from './cockpit.js';
-import { CARS, getCarById, getPaint, computeEffectiveSpec, sanitizeCustomization } from './catalog.js';
+import { CARS, getCarById, getPaint, getUnderglow, computeEffectiveSpec, sanitizeCustomization } from './catalog.js';
 import { buildCarExterior, disposeCarGroup, getContactShadowTexture } from './vehicle-mesh.js';
 import { hasExternalModel, loadExternalCarModel, normalizeExternalModel, applyExternalCustomization } from './vehicle-loader.js';
 import { computeHeadlightOutput } from './headlight-logic.js';
@@ -37,6 +37,43 @@ function getHeadlightBeamTexture() {
   return _beamTex;
 }
 
+let _underglowTex = null;
+function getUnderglowTexture() {
+  if (_underglowTex) return _underglowTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 512;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(128, 256, 30, 128, 256, 210);
+  grad.addColorStop(0.0, 'rgba(255,255,255,0.92)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.58)');
+  grad.addColorStop(0.78, 'rgba(255,255,255,0.16)');
+  grad.addColorStop(1.0, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, c.width, c.height);
+  _underglowTex = new THREE.CanvasTexture(c);
+  _underglowTex.colorSpace = THREE.SRGBColorSpace;
+  return _underglowTex;
+}
+
+function drawPlateCanvas(canvas, text) {
+  const g = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  g.fillStyle = '#f2f5f9';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#0e52a8';
+  g.fillRect(0, 0, 26, h);
+  g.strokeStyle = '#141923';
+  g.lineWidth = 6;
+  g.strokeRect(3, 3, w - 6, h - 6);
+  g.fillStyle = '#0e131b';
+  g.font = '900 38px "Oxanium", system-ui, Arial, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(text || 'VOLT 01').slice(0, 8), w / 2 + 12, h / 2 + 2);
+}
+
 // Backward-compatible SPECS export mapped from the 10-car catalog.
 export const SPECS = CARS.map(c => ({
   ...c.spec,
@@ -64,6 +101,7 @@ export class Vehicle {
     this.refs = null;
     this.cockpitHidden = false;
     this.modelToken = 0;
+    this.damagePct = 0;
 
     // Ground contact shadow decal (prevents floating look)
     this.shadow = new THREE.Mesh(
@@ -78,6 +116,54 @@ export class Vehicle {
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.position.y = 0.02;
     this.root.add(this.shadow);
+
+    // Neon underglow plane underneath car (visible on both procedural & GLB cars)
+    this.underglowMat = new THREE.MeshBasicMaterial({
+      map: getUnderglowTexture(),
+      color: 0x00e5ff,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.underglow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 5.8), this.underglowMat);
+    this.underglow.rotation.x = -Math.PI / 2;
+    this.underglow.position.y = 0.035;
+    this.underglow.visible = false;
+    this.root.add(this.underglow);
+
+    // Custom rear number plate (visible on both procedural & GLB cars)
+    this.plateCanvas = document.createElement('canvas');
+    this.plateCanvas.width = 256;
+    this.plateCanvas.height = 64;
+    drawPlateCanvas(this.plateCanvas, this.custom.plateText);
+    this.plateTex = new THREE.CanvasTexture(this.plateCanvas);
+    this.plateTex.colorSpace = THREE.SRGBColorSpace;
+    this.plateMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.56, 0.14),
+      new THREE.MeshBasicMaterial({ map: this.plateTex })
+    );
+    this.plateMesh.position.set(0, 0.56, 2.32);
+    this.body.add(this.plateMesh);
+
+    // Lightweight hood smoke puffs when damaged > 35%
+    this.smokeGroup = new THREE.Group();
+    this.smokeGroup.visible = false;
+    this.smokePuffs = [];
+    const puffGeo = new THREE.SphereGeometry(0.18, 6, 5);
+    for (let i = 0; i < 4; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xd8dde6,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+      });
+      const puff = new THREE.Mesh(puffGeo, mat);
+      puff.userData.phase = i * 0.25;
+      this.smokeGroup.add(puff);
+      this.smokePuffs.push(puff);
+    }
+    this.root.add(this.smokeGroup);
 
     // Forward headlight cone synced with TimeOfDay & Smart Horn Assist
     this.spot = new THREE.SpotLight(0xfff4dd, 0, 90, 0.5, 0.6, 1.2);
@@ -170,6 +256,8 @@ export class Vehicle {
       wipersOn: this.wipersOn,
     });
     this.setCockpitView(this.cockpitHidden);
+    this.applyUnderglow(this.custom.underglowId);
+    this.applyPlate(this.custom.plateText);
   }
 
   applyCustomization(rawCustom) {
@@ -187,7 +275,62 @@ export class Vehicle {
       hazards: this.hazards,
       wipersOn: this.wipersOn,
     });
+    this.applyUnderglow(this.custom.underglowId);
+    this.applyPlate(this.custom.plateText);
     this.setCockpitView(this.cockpitHidden);
+  }
+
+  applyUnderglow(underglowId) {
+    if (!this.underglow || !this.underglowMat) return;
+    const ug = getUnderglow(underglowId);
+    if (!ug || ug.id === 'none') {
+      this.underglow.visible = false;
+      this.underglowMat.opacity = 0;
+      return;
+    }
+    this.underglow.visible = true;
+    this.underglowMat.color.setHex(ug.hex);
+    this.underglowMat.opacity = 0.78;
+  }
+
+  applyPlate(text) {
+    if (!this.plateCanvas || !this.plateTex) return;
+    drawPlateCanvas(this.plateCanvas, text || 'VOLT 01');
+    this.plateTex.needsUpdate = true;
+  }
+
+  setDamage(pct) {
+    this.damagePct = Math.max(0, Math.min(100, Number(pct) || 0));
+    if (this.smokeGroup) this.smokeGroup.visible = this.damagePct >= 35 && !this.cockpitHidden;
+    if (this.refs?.paintMats) {
+      const dark = 1 - (this.damagePct / 100) * 0.28;
+      const base = getPaint(this.custom?.paintId)?.hex ?? 0x1a94e8;
+      const c = new THREE.Color(base).multiplyScalar(dark);
+      for (const m of this.refs.paintMats) m.color.copy(c);
+    }
+  }
+
+  updateVisualDamage(dt) {
+    if (!this.smokeGroup) return;
+    const show = this.damagePct >= 35 && !this.cockpitHidden;
+    this.smokeGroup.visible = show;
+    if (!show) return;
+    const carL = this.car?.body?.L || 4.6;
+    const carH = this.car?.body?.H || 1.4;
+    const intensity = Math.min(1, (this.damagePct - 35) / 55);
+    for (const puff of this.smokePuffs) {
+      puff.userData.phase = (puff.userData.phase + dt * (0.65 + intensity * 0.6)) % 1;
+      const p = puff.userData.phase;
+      puff.position.set(
+        Math.sin(p * 6 + puff.userData.phase) * 0.14,
+        carH * 0.56 + p * (0.85 + intensity * 0.9),
+        -carL * 0.34 + p * 0.65
+      );
+      const sc = 0.65 + p * (1.2 + intensity * 0.9);
+      puff.scale.setScalar(sc);
+      puff.material.opacity = (1 - p) * (0.16 + intensity * 0.22);
+      puff.material.color.setHex(this.damagePct > 72 ? 0x525760 : 0xcfd6e0);
+    }
   }
 
   setCockpitSystems({ lowBeam = false, highBeam = false, hazards = false, wipersOn = false } = {}) {
@@ -223,11 +366,17 @@ export class Vehicle {
     this.wheelR = built.refs.wheelR || 0.35;
     this.body.add(this.extGroup);
 
-    // Resize contact shadow & headlight anchor to fit this car's footprint
+    // Resize contact shadow, underglow, rear plate & headlight anchor to fit this car's footprint
     const carW = this.car.body.W;
     const carL = this.car.body.L;
     const carH = this.car.body.H;
     this.shadow.scale.set(carW / 2.0, carL / 4.6, 1);
+    if (this.underglow) {
+      this.underglow.scale.set(carW / 2.0, carL / 4.6, 1);
+    }
+    if (this.plateMesh) {
+      this.plateMesh.position.set(0, carH * 0.36, carL * 0.502);
+    }
     this.spot.position.set(0, carH * 0.5, -carL * 0.45);
     if (this.beamL && this.beamR) {
       const bx = carW * 0.34;
@@ -268,19 +417,23 @@ export class Vehicle {
     this.cockpitHidden = !!enabled;
     for (const m of this.cabinMeshes) m.visible = !enabled;
     for (const m of this.cockpitOnlyMeshes) m.visible = !!enabled;
+    if (this.plateMesh) this.plateMesh.visible = !enabled;
+    if (this.smokeGroup) this.smokeGroup.visible = !enabled && this.damagePct >= 35;
   }
 
   update(dt, phys) {
     const k = 1 - Math.exp(-6 * dt);
     this.root.position.x = phys.x;
     this.root.rotation.y = -Math.atan(phys.latV / Math.max(Math.abs(phys.speed), 5));
+    const dmgTilt = (this.damagePct / 100) * 0.025;
     this.body.rotation.x = THREE.MathUtils.lerp(this.body.rotation.x, phys.accel * 0.0035, k);
-    this.body.rotation.z = THREE.MathUtils.lerp(this.body.rotation.z, -phys.latV * 0.012, k);
+    this.body.rotation.z = THREE.MathUtils.lerp(this.body.rotation.z, -phys.latV * 0.012 + dmgTilt, k);
     const spin = (phys.speed * dt) / (this.wheelR || 0.35);
     for (const w of this.wheels) w.rotation.x -= spin;
     for (const p of this.pivots) p.rotation.y = -phys.steer * 0.35;
 
     this.applyLights(dt, phys);
+    this.updateVisualDamage(dt);
     this.cockpit.update(dt, phys);
   }
 
@@ -337,6 +490,15 @@ export class Vehicle {
     this.cockpit.disposeInterior();
     this.shadow.geometry.dispose();
     this.shadow.material.dispose();
+    this.underglow?.geometry.dispose();
+    this.underglowMat?.dispose();
+    this.plateMesh?.geometry.dispose();
+    this.plateMesh?.material.dispose();
+    this.plateTex?.dispose();
+    if (this.smokePuffs?.length) {
+      this.smokePuffs[0].geometry.dispose();
+      for (const p of this.smokePuffs) p.material.dispose();
+    }
     this.beamGeo?.dispose();
     this.beamMat?.dispose();
     this.beamAirMat?.dispose();

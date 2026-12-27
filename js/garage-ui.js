@@ -12,6 +12,7 @@ import {
   getUpgradeStatDelta,
 } from './catalog.js';
 import { VISUAL_SLOT_CATALOG, isVisualOwned, getDailyChallenge } from './economy.js';
+import { GRAPHICS_PRESETS, WEATHER_OPTIONS } from './gameplay-systems.js';
 import { runWithModeLoading } from './loading.js';
 
 const el = (tag, cls, html = '') => {
@@ -239,12 +240,18 @@ export class GarageUI {
 
     const bar = (lbl, val) => `<div class="gar-stat"><span>${lbl}</span><div class="gar-bar"><i style="width:${val}%"></i></div><b>${val}</b></div>`;
 
+    const dmgPct = owned ? Math.round(this.store.getCarDamage?.(car.id) || 0) : 0;
+    const repairCost = dmgPct > 0 ? Math.max(50, Math.round(dmgPct * 4)) : 0;
+    const repairHtml = owned && dmgPct > 0
+      ? `<button type="button" class="gar-repair-btn" id="gar-repair-car">REPAIR (${dmgPct}%) · ${fmtVC(repairCost)}</button>`
+      : '';
+
     this.heroInfo.innerHTML = `
       <div class="gar-car-meta">
         <div class="gar-cat">${cat ? cat.short : 'CAR'} · ${car.drivetrain} · ${car.engineType}</div>
         <h2>${car.name}</h2>
         <p>${car.tagline}</p>
-        <div class="gar-specs-line">${eff.hp} HP · ${Math.round(eff.vmax * 3.6)} KM/H · ${car.weightKg} KG</div>
+        <div class="gar-specs-line">${eff.hp} HP · ${Math.round(eff.vmax * 3.6)} KM/H · ${car.weightKg} KG${owned ? ` · DMG ${dmgPct}%` : ''}</div>
       </div>
       <div class="gar-stats-box">
         ${bar('SPEED', r.speed)}
@@ -253,8 +260,21 @@ export class GarageUI {
         ${bar('BRAKING', r.braking)}
         ${bar('GRIP', r.grip)}
       </div>
-      <div class="gar-hero-action">${actionBtn}</div>
+      <div class="gar-hero-action">${actionBtn}${repairHtml}</div>
     `;
+
+    const repBtn = this.heroInfo.querySelector('#gar-repair-car');
+    if (repBtn) {
+      repBtn.onclick = () => {
+        const res = this.store.repairCar?.(car.id, repairCost);
+        if (res?.ok) {
+          this.game.vehicle?.setDamage?.(0);
+          this._flash(`${car.name} repaired to 100%!`, true);
+        } else {
+          this._flash(res?.reason || 'Not enough VC to repair.', false);
+        }
+      };
+    }
 
     const selBtn = this.heroInfo.querySelector('#gar-select-car');
     if (selBtn) {
@@ -379,7 +399,7 @@ export class GarageUI {
       const active = custom[this.visualSlot] === item.id;
       const owned = isVisualOwned(prof, this.visualSlot, item.id);
       const canBuy = owned || prof.credits >= item.price;
-      const swatch = this.visualSlot === 'paintId'
+      const swatch = this.visualSlot === 'paintId' || this.visualSlot === 'underglowId'
         ? `<span class="gar-swatch" style="background:${hexStr(item.hex)}"></span>`
         : this.visualSlot === 'interiorId'
           ? `<span class="gar-swatch" style="background:linear-gradient(135deg,${hexStr(item.seat)},${hexStr(item.accent)})"></span>`
@@ -391,7 +411,26 @@ export class GarageUI {
       </button>`;
     }).join('');
 
-    this.dock.innerHTML = `<div class="gar-filters">${slotTabs}</div><div class="gar-strip">${itemsHtml}</div>`;
+    const plateBar = `<div class="gar-plate-bar">
+      <label for="gar-plate-in">PLATE</label>
+      <input id="gar-plate-in" type="text" maxlength="8" value="${(custom.plateText || 'VOLT 01').replace(/"/g, '&quot;')}" placeholder="VOLT 01" />
+      <button type="button" id="gar-plate-save">APPLY</button>
+    </div>`;
+
+    this.dock.innerHTML = `<div class="gar-filters">${slotTabs}${plateBar}</div><div class="gar-strip">${itemsHtml}</div>`;
+
+    const plateBtn = this.dock.querySelector('#gar-plate-save');
+    const plateIn = this.dock.querySelector('#gar-plate-in');
+    if (plateBtn && plateIn) {
+      plateBtn.onclick = () => {
+        const res = this.store.setPlateText?.(car.id, plateIn.value);
+        if (res?.ok) {
+          this.game.applySelectedCar();
+          this.game.garage.setPreset('rear');
+          this._flash(`Number plate set to ${res.plateText}!`, true);
+        }
+      };
+    }
 
     this.dock.querySelectorAll('.gar-pill').forEach(btn => {
       btn.onclick = () => {
@@ -421,26 +460,46 @@ export class GarageUI {
     const daily = getDailyChallenge();
     const audio = this.game.audio;
     const muteLabel = () => (audio.platformMuted ? 'MUTED (SDK)' : audio.muted ? 'OFF' : 'ON');
+    const qCur = this.game.graphicsQuality || 'medium';
+    const wCur = this.game.weatherMode || 'clear';
+    const qBtns = Object.values(GRAPHICS_PRESETS)
+      .map(p => `<button type="button" class="gar-pill${p.id === qCur ? ' active' : ''}" data-gfx="${p.id}">${p.label.toUpperCase()}</button>`)
+      .join('');
+    const wBtns = WEATHER_OPTIONS
+      .map(w => `<button type="button" class="gar-pill${w.id === wCur ? ' active' : ''}" data-weather="${w.id}">${w.label.toUpperCase()}</button>`)
+      .join('');
     this.dock.innerHTML = `
       <div class="gar-settings-grid">
+        <div class="gar-set-box">
+          <h3>GRAPHICS &amp; WEATHER</h3>
+          <div class="gar-set-pills">${qBtns}</div>
+          <div class="gar-set-pills">${wBtns}</div>
+        </div>
         <div class="gar-set-box">
           <h3>AUDIO &amp; HORN</h3>
           <label class="gar-set-row"><span>Master Audio</span><button type="button" class="mp-mini" id="gar-mute"${audio.platformMuted ? ' disabled' : ''}>${muteLabel()}</button></label>
           <label class="gar-set-row"><span>Horn Volume</span><input id="gar-hvol" type="range" min="0" max="100" value="${Math.round(audio.getHornVolume() * 100)}" /></label>
         </div>
         <div class="gar-set-box">
-          <h3>DAILY CHALLENGE</h3>
-          <p class="gar-set-p">${daily.label}</p>
-          <div class="gar-set-badge">${prof.daily.claimed ? '✓ CLAIMED TODAY' : `REWARD: ${fmtVC(daily.reward)}`}</div>
-        </div>
-        <div class="gar-set-box">
-          <h3>CAREER STATS</h3>
-          <p class="gar-set-p">Cars Owned: <b>${prof.ownedCars.length}/${CARS.length}</b> · Distance: <b>${(prof.stats.totalDistanceM / 1000).toFixed(1)} km</b></p>
-          <p class="gar-set-p">Overtakes: <b>${prof.stats.totalOvertakes}</b> · MP Wins: <b>${prof.stats.mpWins}</b></p>
+          <h3>RECORDS &amp; DAILY</h3>
+          <p class="gar-set-p">${daily.label} · <b>${prof.daily.claimed ? '✓ DONE' : fmtVC(daily.reward)}</b></p>
+          <p class="gar-set-p">Cars: <b>${prof.ownedCars.length}/${CARS.length}</b> · Drift: <b>${Math.round(prof.stats.bestDriftScore || 0).toLocaleString()}</b> · Badges: <b>${(prof.achievements || []).length}/8</b></p>
         </div>
       </div>
-      <div class="gar-disclaimer">Controls: Automatic transmission is default. Manual gear keys: <b>T</b> Auto/Manual · <b>E</b> Shift Up · <b>Q</b> Shift Down.<br>Progress &amp; VOLT CREDITS are saved locally and synced to your account when online. No real-money purchases.</div>
+      <div class="gar-disclaimer">Keys: <b>Shift</b> Nitro · <b>Space</b> Drift/E-Brake · <b>O</b> Photo Mode · <b>C</b> Camera · <b>P/Esc</b> Pause. Progress saves automatically.</div>
     `;
+    this.dock.querySelectorAll('[data-gfx]').forEach(btn => {
+      btn.onclick = () => {
+        this.game.applyGraphicsQuality?.(btn.dataset.gfx, true);
+        this._renderSettings();
+      };
+    });
+    this.dock.querySelectorAll('[data-weather]').forEach(btn => {
+      btn.onclick = () => {
+        this.game.setWeather?.(btn.dataset.weather, true);
+        this._renderSettings();
+      };
+    });
     const mute = this.dock.querySelector('#gar-mute');
     const syncMute = () => {
       if (!mute.isConnected) return;

@@ -13,6 +13,7 @@ import {
   BODY_KITS,
   WINDOW_TINTS,
   INTERIOR_COLORS,
+  UNDERGLOW_COLORS,
   UPGRADE_DEFS,
   getCarById,
   getUpgradePrice,
@@ -49,6 +50,7 @@ export const VISUAL_SLOT_CATALOG = Object.freeze({
   spoilerId: { list: SPOILER_STYLES, ownedKey: 'spoiler', label: 'Spoiler' },
   bodyKitId: { list: BODY_KITS, ownedKey: 'bodyKit', label: 'Body Kit' },
   tintId: { list: WINDOW_TINTS, ownedKey: 'tint', label: 'Window Tint' },
+  underglowId: { list: UNDERGLOW_COLORS, ownedKey: 'underglow', label: 'Underglow' },
   interiorId: { list: INTERIOR_COLORS, ownedKey: 'interior', label: 'Interior' },
 });
 
@@ -87,6 +89,7 @@ export function createDefaultOwnedVisuals() {
     spoiler: SPOILER_STYLES.filter(x => x.price === 0).map(x => x.id),
     bodyKit: BODY_KITS.filter(x => x.price === 0).map(x => x.id),
     tint: WINDOW_TINTS.filter(x => x.price === 0).map(x => x.id),
+    underglow: UNDERGLOW_COLORS.filter(x => x.price === 0).map(x => x.id),
     interior: INTERIOR_COLORS.filter(x => x.price === 0).map(x => x.id),
   };
 }
@@ -102,13 +105,23 @@ export function createDefaultProfile(legacyUnlocked = 1) {
     ownedVisuals: createDefaultOwnedVisuals(),
     unlockedLevel: unlocked,
     completedLevels: [],
-    daily: { dateKey: todayKey(), claimed: false },
+    daily: { dateKey: todayKey(), claimed: false, streak: 0, lastLoginKey: '' },
+    achievements: [],
+    missionStars: {},
+    missionBestTimes: {},
+    carDamage: {},
+    onboarding: { driveHintDone: false, menuTipSeen: false },
+    settings: { graphicsQuality: '', weather: 'clear' },
     stats: {
       totalDistanceM: 0,
       totalOvertakes: 0,
       totalEarnedVC: 0,
       mpWins: 0,
       mpRaces: 0,
+      bestDriftScore: 0,
+      freeCheckpoints: 0,
+      cleanDrives: 0,
+      policeEscapes: 0,
     },
     updatedAt: Date.now(),
   };
@@ -155,9 +168,51 @@ export function sanitizeProfile(raw) {
     : [];
 
   const curDay = todayKey();
+  const prevStreak = Math.max(0, Math.floor(Number(raw.daily?.streak) || 0));
+  const lastLoginKey = typeof raw.daily?.lastLoginKey === 'string' ? raw.daily.lastLoginKey : '';
   const daily = raw.daily && raw.daily.dateKey === curDay
-    ? { dateKey: curDay, claimed: Boolean(raw.daily.claimed) }
-    : { dateKey: curDay, claimed: false };
+    ? { dateKey: curDay, claimed: Boolean(raw.daily.claimed), streak: prevStreak, lastLoginKey }
+    : { dateKey: curDay, claimed: false, streak: prevStreak, lastLoginKey };
+
+  const achievements = Array.isArray(raw.achievements)
+    ? [...new Set(raw.achievements.filter(x => typeof x === 'string'))]
+    : [];
+
+  const missionStars = {};
+  if (raw.missionStars && typeof raw.missionStars === 'object') {
+    for (const [k, v] of Object.entries(raw.missionStars)) {
+      const n = Math.floor(Number(v) || 0);
+      if (n >= 0 && n <= 3) missionStars[k] = n;
+    }
+  }
+
+  const missionBestTimes = {};
+  if (raw.missionBestTimes && typeof raw.missionBestTimes === 'object') {
+    for (const [k, v] of Object.entries(raw.missionBestTimes)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) missionBestTimes[k] = Number(n.toFixed(2));
+    }
+  }
+
+  const carDamage = {};
+  if (raw.carDamage && typeof raw.carDamage === 'object') {
+    for (const [k, v] of Object.entries(raw.carDamage)) {
+      const n = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+      if (n > 0) carDamage[k] = n;
+    }
+  }
+
+  const gq = raw.settings?.graphicsQuality;
+  const wx = raw.settings?.weather;
+  const settings = {
+    graphicsQuality: ['low', 'medium', 'high'].includes(gq) ? gq : '',
+    weather: ['clear', 'rain', 'fog'].includes(wx) ? wx : 'clear',
+  };
+
+  const onboarding = {
+    driveHintDone: Boolean(raw.onboarding?.driveHintDone),
+    menuTipSeen: Boolean(raw.onboarding?.menuTipSeen),
+  };
 
   return {
     credits: applyCreditDelta(raw.credits, 0),
@@ -169,12 +224,22 @@ export function sanitizeProfile(raw) {
     unlockedLevel: Math.max(1, Math.min(10, Math.floor(Number(raw.unlockedLevel) || 1))),
     completedLevels,
     daily,
+    achievements,
+    missionStars,
+    missionBestTimes,
+    carDamage,
+    onboarding,
+    settings,
     stats: {
       totalDistanceM: Math.max(0, Math.floor(Number(raw.stats?.totalDistanceM) || 0)),
       totalOvertakes: Math.max(0, Math.floor(Number(raw.stats?.totalOvertakes) || 0)),
       totalEarnedVC: Math.max(0, Math.floor(Number(raw.stats?.totalEarnedVC) || 0)),
       mpWins: Math.max(0, Math.floor(Number(raw.stats?.mpWins) || 0)),
       mpRaces: Math.max(0, Math.floor(Number(raw.stats?.mpRaces) || 0)),
+      bestDriftScore: Math.max(0, Math.floor(Number(raw.stats?.bestDriftScore) || 0)),
+      freeCheckpoints: Math.max(0, Math.floor(Number(raw.stats?.freeCheckpoints) || 0)),
+      cleanDrives: Math.max(0, Math.floor(Number(raw.stats?.cleanDrives) || 0)),
+      policeEscapes: Math.max(0, Math.floor(Number(raw.stats?.policeEscapes) || 0)),
     },
     updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : Date.now(),
   };
@@ -467,6 +532,15 @@ export function mergeProfiles(localRaw, cloudRaw) {
     ])];
   }
   const completedLevels = [...new Set([...a.completedLevels, ...b.completedLevels])].sort((x, y) => x - y);
+  const achievements = [...new Set([...(a.achievements || []), ...(b.achievements || [])])];
+  const missionStars = { ...(a.missionStars || {}) };
+  for (const [k, v] of Object.entries(b.missionStars || {})) {
+    missionStars[k] = Math.max(missionStars[k] || 0, v);
+  }
+  const missionBestTimes = { ...(a.missionBestTimes || {}) };
+  for (const [k, v] of Object.entries(b.missionBestTimes || {})) {
+    missionBestTimes[k] = missionBestTimes[k] ? Math.min(missionBestTimes[k], v) : v;
+  }
   return sanitizeProfile({
     credits: newer.credits,
     ownedCars,
@@ -476,8 +550,22 @@ export function mergeProfiles(localRaw, cloudRaw) {
     ownedVisuals,
     unlockedLevel: Math.max(a.unlockedLevel, b.unlockedLevel),
     completedLevels,
+    achievements,
+    missionStars,
+    missionBestTimes,
+    carDamage: newer.carDamage || a.carDamage || {},
+    onboarding: {
+      driveHintDone: Boolean(a.onboarding?.driveHintDone || b.onboarding?.driveHintDone),
+      menuTipSeen: Boolean(a.onboarding?.menuTipSeen || b.onboarding?.menuTipSeen),
+    },
+    settings: newer.settings || a.settings,
     daily: a.daily.dateKey === b.daily.dateKey
-      ? { dateKey: a.daily.dateKey, claimed: a.daily.claimed || b.daily.claimed }
+      ? {
+          dateKey: a.daily.dateKey,
+          claimed: a.daily.claimed || b.daily.claimed,
+          streak: Math.max(a.daily.streak || 0, b.daily.streak || 0),
+          lastLoginKey: (a.daily.lastLoginKey || '') >= (b.daily.lastLoginKey || '') ? a.daily.lastLoginKey : b.daily.lastLoginKey,
+        }
       : newer.daily,
     stats: {
       totalDistanceM: Math.max(a.stats.totalDistanceM, b.stats.totalDistanceM),
@@ -485,6 +573,10 @@ export function mergeProfiles(localRaw, cloudRaw) {
       totalEarnedVC: Math.max(a.stats.totalEarnedVC, b.stats.totalEarnedVC),
       mpWins: Math.max(a.stats.mpWins, b.stats.mpWins),
       mpRaces: Math.max(a.stats.mpRaces, b.stats.mpRaces),
+      bestDriftScore: Math.max(a.stats.bestDriftScore || 0, b.stats.bestDriftScore || 0),
+      freeCheckpoints: Math.max(a.stats.freeCheckpoints || 0, b.stats.freeCheckpoints || 0),
+      cleanDrives: Math.max(a.stats.cleanDrives || 0, b.stats.cleanDrives || 0),
+      policeEscapes: Math.max(a.stats.policeEscapes || 0, b.stats.policeEscapes || 0),
     },
     updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0),
   });

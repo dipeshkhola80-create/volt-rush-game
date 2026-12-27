@@ -15,6 +15,7 @@ import {
   selectCar,
   todayKey,
 } from './economy.js';
+import { computeDailyLoginState, evaluateNewAchievements, sanitizePlateText } from './gameplay-systems.js';
 import { crazyGames } from './crazygames.js';
 
 const STORAGE_KEY = 'volt-rush-profile-v1';
@@ -78,6 +79,7 @@ export class ProfileStore {
     this.bridge = bridge;
     this.profile = loadLocal(bridge);
     this.listeners = new Set();
+    this.saveListeners = new Set();
     this.uid = null;
     this.lastSignedInUid = null;
     this.isCurrentUserAnonymous = true;
@@ -174,11 +176,36 @@ export class ProfileStore {
     return computeEffectiveSpec(getCarById(carId), this.getCarUpgrades(carId));
   }
 
+  onSaved(fn) {
+    this.saveListeners.add(fn);
+    return () => this.saveListeners.delete(fn);
+  }
+
+  _emitSaved() {
+    for (const fn of this.saveListeners) fn(this.profile);
+  }
+
   _commit(nextProfile, immediateCloud = false) {
     this.profile = sanitizeProfile(nextProfile);
+    // Automatically evaluate newly unlocked achievements whenever progress commits
+    const newlyUnlocked = evaluateNewAchievements(this.profile);
+    if (newlyUnlocked.length > 0) {
+      const rewardSum = newlyUnlocked.reduce((s, a) => s + a.rewardVC, 0);
+      this.profile = sanitizeProfile({
+        ...this.profile,
+        credits: applyCreditDelta(this.profile.credits, rewardSum),
+        achievements: [...new Set([...(this.profile.achievements || []), ...newlyUnlocked.map(a => a.id)])],
+        stats: {
+          ...this.profile.stats,
+          totalEarnedVC: (this.profile.stats.totalEarnedVC || 0) + rewardSum,
+        },
+      });
+    }
     saveLocal(this.profile, this.bridge);
     this._emit();
+    this._emitSaved();
     this._scheduleCloudSave(immediateCloud);
+    return newlyUnlocked;
   }
 
   addCredits(amount) {
@@ -272,6 +299,155 @@ export class ProfileStore {
     return res;
   }
 
+  setPlateText(carId, text) {
+    const p = this.profile;
+    if (!p.ownedCars.includes(carId)) return { ok: false, reason: 'Purchase this vehicle first.' };
+    const plateText = sanitizePlateText(text);
+    const cur = this.getCarCustomization(carId);
+    this._commit({
+      ...p,
+      customizations: {
+        ...p.customizations,
+        [carId]: { ...cur, plateText },
+      },
+      updatedAt: Date.now(),
+    }, true);
+    return { ok: true, plateText };
+  }
+
+  claimDailyLogin() {
+    const curDay = todayKey();
+    const state = computeDailyLoginState(this.profile.daily, curDay);
+    if (!state.canClaim) return { ok: false, reason: 'Already claimed today.', rewardVC: 0, streak: state.streak };
+    this._commit({
+      ...this.profile,
+      credits: applyCreditDelta(this.profile.credits, state.rewardVC),
+      daily: {
+        ...this.profile.daily,
+        dateKey: curDay,
+        lastLoginKey: curDay,
+        streak: state.streak,
+      },
+      stats: {
+        ...this.profile.stats,
+        totalEarnedVC: (this.profile.stats.totalEarnedVC || 0) + state.rewardVC,
+      },
+      updatedAt: Date.now(),
+    }, true);
+    return { ok: true, rewardVC: state.rewardVC, streak: state.streak };
+  }
+
+  setSetting(key, value) {
+    if (key !== 'graphicsQuality' && key !== 'weather') return;
+    this._commit({
+      ...this.profile,
+      settings: {
+        ...this.profile.settings,
+        [key]: value,
+      },
+      updatedAt: Date.now(),
+    }, false);
+  }
+
+  markOnboarding(key) {
+    if (key !== 'driveHintDone' && key !== 'menuTipSeen') return;
+    if (this.profile.onboarding?.[key]) return;
+    this._commit({
+      ...this.profile,
+      onboarding: {
+        ...this.profile.onboarding,
+        [key]: true,
+      },
+      updatedAt: Date.now(),
+    }, false);
+  }
+
+  getCarDamage(carId = this.profile.selectedCarId) {
+    return Math.max(0, Math.min(100, Math.round(Number(this.profile.carDamage?.[carId]) || 0)));
+  }
+
+  addCarDamage(amount, carId = this.profile.selectedCarId) {
+    if (!amount || amount <= 0) return;
+    const prev = this.getCarDamage(carId);
+    const next = Math.min(100, Math.round(prev + amount));
+    if (next === prev) return;
+    this.profile = sanitizeProfile({
+      ...this.profile,
+      carDamage: { ...this.profile.carDamage, [carId]: next },
+      updatedAt: Date.now(),
+    });
+    saveLocal(this.profile, this.bridge);
+    this._emit();
+  }
+
+  repairCar(carId = this.profile.selectedCarId) {
+    const dmg = this.getCarDamage(carId);
+    if (dmg <= 0) return { ok: false, reason: 'Car is already spotless.' };
+    const cost = Math.min(250, dmg * 2);
+    const actualCost = this.profile.credits >= cost ? cost : 0; // free courtesy repair if player is broke
+    this._commit({
+      ...this.profile,
+      credits: applyCreditDelta(this.profile.credits, -actualCost),
+      carDamage: { ...this.profile.carDamage, [carId]: 0 },
+      updatedAt: Date.now(),
+    }, true);
+    return { ok: true, cost: actualCost };
+  }
+
+  recordFreeCheckpoint(distanceM = 0) {
+    const s = this.profile.stats;
+    this._commit({
+      ...this.profile,
+      stats: {
+        ...s,
+        freeCheckpoints: (s.freeCheckpoints || 0) + 1,
+        totalDistanceM: (s.totalDistanceM || 0) + Math.max(0, Math.floor(distanceM)),
+      },
+      updatedAt: Date.now(),
+    }, false);
+  }
+
+  recordDriftScore(score) {
+    const n = Math.max(0, Math.round(Number(score) || 0));
+    if (n <= (this.profile.stats.bestDriftScore || 0)) return false;
+    this._commit({
+      ...this.profile,
+      stats: { ...this.profile.stats, bestDriftScore: n },
+      updatedAt: Date.now(),
+    }, false);
+    return true;
+  }
+
+  recordPoliceEscape() {
+    const s = this.profile.stats;
+    this._commit({
+      ...this.profile,
+      stats: { ...s, policeEscapes: (s.policeEscapes || 0) + 1 },
+      updatedAt: Date.now(),
+    }, false);
+  }
+
+  recordCityMission({ id, stars = 0, time = 0, wallHits = 0, distanceM = 0, driftScore = 0 } = {}) {
+    if (!id) return;
+    const prevStars = this.profile.missionStars?.[id] || 0;
+    const prevTime = this.profile.missionBestTimes?.[id] || 0;
+    const nextStars = Math.max(prevStars, Math.min(3, Math.floor(stars)));
+    const nextTime = time > 0 ? (prevTime > 0 ? Math.min(prevTime, time) : time) : prevTime;
+    const s = this.profile.stats;
+    this._commit({
+      ...this.profile,
+      missionStars: { ...this.profile.missionStars, [id]: nextStars },
+      missionBestTimes: nextTime > 0 ? { ...this.profile.missionBestTimes, [id]: Number(nextTime.toFixed(2)) } : this.profile.missionBestTimes,
+      stats: {
+        ...s,
+        totalDistanceM: (s.totalDistanceM || 0) + Math.max(0, Math.floor(distanceM)),
+        bestDriftScore: Math.max(s.bestDriftScore || 0, Math.round(driftScore || 0)),
+        cleanDrives: (s.cleanDrives || 0) + (wallHits === 0 ? 1 : 0),
+      },
+      updatedAt: Date.now(),
+    }, true);
+  }
+
   async pullFromCloud(uid, allowLocalMerge = true) {
     if (!uid) return;
     this.cloudLoadedUid = uid;
@@ -331,6 +507,10 @@ export class ProfileStore {
         unlockedLevel: p.unlockedLevel,
         completedLevels: p.completedLevels,
         daily: p.daily,
+        achievements: p.achievements,
+        missionStars: p.missionStars,
+        missionBestTimes: p.missionBestTimes,
+        settings: p.settings,
         stats: p.stats,
         updatedAt: p.updatedAt,
       });

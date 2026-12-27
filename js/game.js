@@ -20,6 +20,7 @@ import { crazyGames } from './crazygames.js';
 import { playgama } from './playgama.js';
 import { formatGearBadge, getShiftPrompt, rpmPercent } from './hud-logic.js';
 import { CITY_CHALLENGES, loadCityProgress, saveCityProgress } from './city-data.js';
+import { detectDefaultGraphicsQuality, getGraphicsPreset } from './gameplay-systems.js';
 import { trackRaceStart, trackCrash } from './analytics.js';
 import {
   LEADERBOARD_ID_DISTANCE,
@@ -48,15 +49,31 @@ export class Game {
       }
     })();
     this.isSoftwareGl = isSoftwareGl;
+    const savedSettings = this.store?.getProfile?.().settings || {};
+    this.graphicsQuality = savedSettings.graphicsQuality || detectDefaultGraphicsQuality({
+      isTouch: document.body.classList.contains('touch'),
+      isSoftwareGl,
+      deviceMemory: navigator.deviceMemory || 4,
+      hardwareConcurrency: navigator.hardwareConcurrency || 4,
+    });
+    this.weatherMode = savedSettings.weather || 'clear';
+    this.photoMode = false;
+    this.photoYaw = 0.55;
+    this.photoPitch = 0.22;
+    this.photoDist = 7.4;
+    this.lastGearLabel = '';
+    this.gearFlashTimer = null;
+    this.saveToastTimer = null;
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: !isSoftwareGl, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: !isSoftwareGl, powerPreference: 'high-performance', preserveDrawingBuffer: true });
     this.touch = null;
-    this.pr = isSoftwareGl ? 1 : Math.min(devicePixelRatio, document.body.classList.contains('touch') ? 1.5 : 2);
+    const initPreset = getGraphicsPreset(this.graphicsQuality);
+    this.pr = isSoftwareGl ? 1 : Math.min(devicePixelRatio, initPreset.maxPixelRatio);
     this.renderer.setPixelRatio(this.pr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
-    this.renderer.shadowMap.enabled = !isSoftwareGl;
+    this.renderer.shadowMap.enabled = !isSoftwareGl && initPreset.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.addEventListener('webglcontextlost', e => {
@@ -178,10 +195,14 @@ export class Game {
 
     this.horn = new HornController();
     this.horn.onStart = seq => {
-      if (!this.sessionActive || !this.traffic || !this.phys || this.isInputBlocked()) return;
+      if (!this.sessionActive || this.isInputBlocked()) return;
       this.audio.startHorn();
-      this.traffic.onHorn({ x: this.phys.x, z: 0, speed: this.phys.speed });
-      if (this.mp && this.mpRoom && !this.levelEnded) {
+      if (this.inCity && this.city) {
+        this.city.onHorn?.();
+      } else if (this.traffic && this.phys) {
+        this.traffic.onHorn({ x: this.phys.x, z: 0, speed: this.phys.speed });
+      }
+      if (this.mp && this.mpRoom && !this.levelEnded && this.phys) {
         this.mp.pushTelemetry({
           x: this.phys.x, latV: this.phys.latV, distance: this.phys.distance,
           speed: this.phys.speed, steer: this.phys.steer, brake: this.phys.brake,
@@ -217,6 +238,10 @@ export class Game {
       ckMusic: document.getElementById('ck-music'),
       prndKnob: document.getElementById('prnd-knob'),
       prndBtns: Array.from(document.querySelectorAll('#cockpit-prnd .prnd-btn')),
+      gearFlash: document.getElementById('gear-flash'),
+      saveToast: document.getElementById('save-toast'),
+      nitroFill: document.getElementById('nitro-fill'),
+      photoUi: document.getElementById('photo-ui'),
     };
     this.mirrorFrame = 0;
     this.wrong = false;
@@ -422,6 +447,8 @@ export class Game {
     this.controls.onHighBeam = () => this.toggleHighBeam();
     this.controls.onHazards = () => this.toggleHazards();
     this.controls.onWipers = () => this.toggleWipers();
+    this.controls.onPhoto = () => this.togglePhotoMode();
+    this.controls.onFullscreen = () => this.toggleFullscreen();
 
     if (!this.touch && typeof this.createTouchControls === 'function') {
       this.touch = this.createTouchControls(this.controls);
@@ -433,10 +460,117 @@ export class Game {
     this.hintTimer = null;
     const hint = document.getElementById('hint');
     if (!hint) return;
+    if (this.store?.getProfile?.().onboarding?.driveHintDone) {
+      hint.classList.add('hide');
+      return;
+    }
     hint.classList.remove('hide');
     this.hintStarted = true;
-    const delay = document.body.classList.contains('touch') ? 10000 : 8000;
-    this.hintTimer = setTimeout(() => hint.classList.add('hide'), delay);
+  }
+
+  applyGraphicsQuality(id, save = true) {
+    const preset = getGraphicsPreset(id);
+    this.graphicsQuality = preset.id;
+    this.pr = this.isSoftwareGl ? 1 : Math.min(devicePixelRatio, preset.maxPixelRatio);
+    this.renderer.setPixelRatio(this.pr);
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl && preset.shadows;
+    if (this.sun) this.sun.castShadow = !this.isSoftwareGl && preset.shadows;
+    this.camera.far = preset.cameraFar;
+    this.camera.updateProjectionMatrix();
+    this.fxOn = Boolean(this.fx && preset.useEffects && !this.isSoftwareGl);
+    this.resize();
+    if (save && this.store?.setSetting) this.store.setSetting('graphicsQuality', preset.id);
+    return preset;
+  }
+
+  setWeather(mode, save = true) {
+    const valid = mode === 'rain' || mode === 'fog' ? mode : 'clear';
+    this.weatherMode = valid;
+    const isRain = valid === 'rain';
+    if (this.rainMesh) this.rainMesh.visible = isRain && !this.inMenu && !this.inGarage;
+    if (save && this.store?.setSetting) this.store.setSetting('weather', valid);
+    return valid;
+  }
+
+  cycleWeather() {
+    const order = ['clear', 'rain', 'fog'];
+    const next = order[(order.indexOf(this.weatherMode) + 1) % order.length];
+    return this.setWeather(next, true);
+  }
+
+  toggleFullscreen() {
+    try {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    } catch { /* ignore unsupported fullscreen */ }
+  }
+
+  showSaveToast() {
+    const el = this.el?.saveToast;
+    if (!el) return;
+    el.classList.add('on');
+    clearTimeout(this.saveToastTimer);
+    this.saveToastTimer = setTimeout(() => el.classList.remove('on'), 1800);
+  }
+
+  togglePhotoMode() {
+    if (this.photoMode) this.exitPhotoMode();
+    else this.enterPhotoMode();
+  }
+
+  enterPhotoMode() {
+    if (!this.sessionActive || this.inMenu || this.inGarage || this.levelEnded) return;
+    this.photoMode = true;
+    this.paused = true;
+    this.pauseReason = 'photo';
+    this.controls?.reset();
+    this.touch?.releaseAll();
+    document.body.dataset.photo = 'true';
+    if (this.el.photoUi) this.el.photoUi.hidden = false;
+    if (this.el.paused) this.el.paused.style.display = 'none';
+    this.vehicle.setCockpitView(false);
+    this.vehicle.cockpit.group.visible = false;
+    this._updatePhotoCamera();
+    this.render(0);
+  }
+
+  exitPhotoMode() {
+    if (!this.photoMode) return;
+    this.photoMode = false;
+    this.paused = false;
+    this.pauseReason = null;
+    delete document.body.dataset.photo;
+    if (this.el.photoUi) this.el.photoUi.hidden = true;
+    this.applyCam();
+    this.last = performance.now();
+  }
+
+  _updatePhotoCamera() {
+    const target = this.vehicle.root.position;
+    const x = target.x + Math.sin(this.photoYaw) * Math.cos(this.photoPitch) * this.photoDist;
+    const y = Math.max(0.7, target.y + 1.0 + Math.sin(this.photoPitch) * this.photoDist);
+    const z = target.z + Math.cos(this.photoYaw) * Math.cos(this.photoPitch) * this.photoDist;
+    this.camera.position.set(x, y, z);
+    this.camera.lookAt(target.x, target.y + 0.9, target.z);
+    this.camera.fov = 52;
+    this.camera.updateProjectionMatrix();
+  }
+
+  captureScreenshot() {
+    try {
+      this.render(0);
+      const url = this.renderer.domElement.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `volt-rush-${Date.now()}.png`;
+      a.click();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   _stopSessionSystems() {
@@ -605,7 +739,7 @@ export class Game {
     this.vehicle.cockpit.group.visible = c;
     this.vehicle.setCockpitView(c);
     this.el.tach.style.display = c ? 'none' : 'block';
-    this.el.spd.style.display = c ? 'none' : 'block';
+    this.el.spd.style.display = c ? 'none' : 'flex';
     const gs = document.getElementById('gear-strip');
     if (gs) gs.style.display = c ? 'grid' : 'none';
     const src = this.inCity && this.city ? this.city : this.phys;
@@ -656,6 +790,7 @@ export class Game {
       crazyGames.gameplayStop();
       if (this.el.paused) this.el.paused.style.display = 'flex';
       document.body.dataset.paused = 'true';
+      this.syncPauseStats();
       this.onPauseChange?.(true, reason);
       return true;
     }
@@ -743,6 +878,9 @@ export class Game {
       } else if (this.inMenu) {
         this._updateMenuCamera(dt);
         this.renderer.render(this.scene, this.camera);
+      } else if (this.photoMode) {
+        this._updatePhotoCamera();
+        this.renderer.render(this.scene, this.camera);
       } else if (!this.paused) {
         this.step(dt);
       }
@@ -789,7 +927,11 @@ export class Game {
         });
       }
       this.cityWorld?.update(dt);
+      const isRain = this.weatherMode === 'rain';
+      if (this.rainMesh) this.rainMesh.visible = isRain;
+      if (isRain) this.updateRain(dt, this.city);
       this.tod.update(dt, { x: this.city.x, z: this.city.z });
+      if (this.weatherMode === 'fog') { this.scene.fog.near = 14; this.scene.fog.far = 115; }
       if (!this.levelEnded) this.audio.update(this.city);
       this.hud();
       this.render(dt);
@@ -853,6 +995,8 @@ export class Game {
       }
     }
     this.road.update(dt, p.speed);
+    const rainOn = this.level?.weather === 'Rain' || this.weatherMode === 'rain';
+    if (this.rainMesh) this.rainMesh.visible = rainOn;
     this.updateRain(dt, p);
     const hornState = this.horn.update(dt);
     this.vehicle.hornFlash = hornState.flash;
@@ -860,8 +1004,10 @@ export class Game {
     this.vehicle.update(dt, p);
     this.rig.update(dt, p, this.vehicle);
     this.tod.update(dt, p);
-    if (this.level && this.level.weather === 'Fog') { this.scene.fog.near = 12; this.scene.fog.far = 155; }
-    if (this.mpRoom && this.mpRoom.weather === 'Fog') { this.scene.fog.near = 12; this.scene.fog.far = 155; }
+    if (this.weatherMode === 'fog' || this.level?.weather === 'Fog' || this.mpRoom?.weather === 'Fog') {
+      this.scene.fog.near = 12;
+      this.scene.fog.far = 150;
+    }
     if (!this.levelEnded) this.audio.update(p);
 
     // Live distance milestones, sustained high-speed bonus, and daily challenge rewards
@@ -1125,6 +1271,12 @@ export class Game {
       }
       earned = firstClear ? ch.rewardVC : Math.round(ch.rewardVC * 0.4);
       if (this.store && earned > 0) this.store.addCredits(earned);
+      this.store?.recordCityMission?.(ch.id, {
+        stars: stats?.stars || 1,
+        time: stats?.time || 0,
+        driftScore: stats?.driftScore || 0,
+        wallHits: stats?.wallHits || 0,
+      });
     }
     if (this.menu?.showCityResult) {
       this.menu.showCityResult(won, challengeIndex, stats, reason, earned);
@@ -1366,6 +1518,29 @@ export class Game {
     }
     this.rainGeo.attributes.position.needsUpdate = true;
     this.rainMesh.position.x = p.x;
+    this.rainMesh.position.z = this.inCity ? (p.z || 0) : 0;
+  }
+
+  syncPauseStats() {
+    const src = this.inCity && this.city ? this.city : this.phys;
+    const set = (id, txt) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    };
+    const prof = this.store?.getProfile?.();
+    if (prof) set('ps-vc', `${prof.credits.toLocaleString()} VC`);
+    if (src) {
+      set('ps-dist', `${(Math.max(0, src.distance) / 1000).toFixed(2)} km`);
+      set('ps-gear', formatGearBadge(src.tx));
+      set('ps-rpm', `${Math.round(src.tx?.rpm || 0).toLocaleString()}`);
+    }
+    const carId = this.vehicle?.car?.id;
+    const dmg = this.store?.getCarDamage?.(carId) || 0;
+    set('ps-dmg', `${Math.round(dmg)}%`);
+    set('ps-drift', `${Math.round(this.city?.driftTotal || prof?.stats?.bestDriftScore || 0).toLocaleString()}`);
+    set('ps-time-btn', `TIME: ${(this.tod?.mode || 'day').toUpperCase()}`);
+    set('ps-weather-btn', `WEATHER: ${this.weatherMode.toUpperCase()}`);
+    set('ps-lights-btn', `LIGHTS: ${this.cockpitSystems.lowBeam ? (this.cockpitSystems.highBeam ? 'HIGH' : 'LOW') : 'OFF'}`);
   }
 
   updateLevel(dt) {
@@ -1471,15 +1646,34 @@ export class Game {
       if (this.el.gearKmh) this.el.gearKmh.textContent = k;
     }
     this.el.dist.textContent = (Math.max(src.distance, 0) / 1000).toFixed(2) + ' km';
+    if (src.distance > 30) {
+      const hint = document.getElementById('hint');
+      if (hint && !hint.classList.contains('hide')) {
+        hint.classList.add('hide');
+        this.store?.markOnboarding?.('driveHintDone');
+      }
+    }
     if (this.el.gearBadge) {
       const gb = formatGearBadge(src.tx);
-      if (this.el.gearBadge.textContent !== gb) this.el.gearBadge.textContent = gb;
+      if (this.el.gearBadge.textContent !== gb) {
+        this.el.gearBadge.textContent = gb;
+        if (this.lastGearLabel && this.lastGearLabel !== gb && this.el.gearFlash && !this.inMenu && !this.paused) {
+          this.el.gearFlash.textContent = gb;
+          this.el.gearFlash.classList.add('on');
+          clearTimeout(this.gearFlashTimer);
+          this.gearFlashTimer = setTimeout(() => this.el.gearFlash.classList.remove('on'), 900);
+        }
+        this.lastGearLabel = gb;
+      }
       this.el.gearBadge.classList.toggle('manual', src.tx.mode === 'manual');
     }
     if (this.el.rpmFill) {
       const pct = rpmPercent(src.tx, src.s);
       this.el.rpmFill.style.width = pct + '%';
       this.el.rpmFill.classList.toggle('hot', src.tx.rpm > src.s.redline * 0.86);
+    }
+    if (!this.inCity && this.el.nitroFill) {
+      this.el.nitroFill.style.width = '100%';
     }
     if (this.el.shiftPrompt) {
       const sp = getShiftPrompt(src.tx, src.s, src.speed);

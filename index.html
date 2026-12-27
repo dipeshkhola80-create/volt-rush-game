@@ -19,128 +19,153 @@
   <div id="app"></div>
   <div id="hud">
     <div id="levelhud" style="display:none"></div>
-    <div id="hud-left-stack" aria-label="Trip telemetry">
+
+    <!-- Minimal top-corner semi-transparent icon controls -->
+    <div id="hud-corner-left" class="hud-corners">
+      <button type="button" id="hud-cam" class="hud-ico-btn" aria-label="Switch camera" title="Camera (C)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 8.5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7Zm13 2 5-2.5v8L16 13.5"/></svg>
+      </button>
+      <button type="button" id="hud-photo" class="hud-ico-btn" aria-label="Photo mode" title="Photo Mode (O)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 8h3l2-3h6l2 3h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="14" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      </button>
+      <button type="button" id="hud-full" class="hud-ico-btn" aria-label="Toggle fullscreen" title="Fullscreen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
+    </div>
+
+    <div id="hud-corner-right" class="hud-corners">
+      <div id="wanted-hud" hidden aria-label="Wanted level"></div>
+      <button type="button" id="hud-pause" class="hud-ico-btn" aria-label="Pause game" title="Pause (P)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/></svg>
+      </button>
+    </div>
+
+    <!-- Transient popups (only appear when value changes, then fade out) -->
+    <div id="vc-toast" aria-live="polite"></div>
+    <div id="save-toast" aria-live="polite">Progress saved</div>
+    <div id="gear-flash" aria-live="polite"></div>
+    <div id="drift-hud" aria-live="polite" hidden><b id="drift-score">0</b><span id="drift-combo">×1</span></div>
+    <div id="shift-prompt" aria-live="polite" hidden></div>
+
+    <!-- Hidden legacy refs kept off-screen so Pause / internal code reads them cleanly -->
+    <div id="hud-hidden-refs" aria-hidden="true" hidden>
       <div id="vc-hud">0 VC</div>
       <div id="dist">0.00 km</div>
+      <span id="gear-badge">D</span>
+      <b id="gear-kmh">0</b>
+      <i id="rpm-fill"></i>
+      <div id="cam">CAM: CHASE</div>
+      <div id="tod">TIME: DAY</div>
+      <div id="traf">TRAFFIC: MEDIUM</div>
+      <button type="button" id="hud-ebrake" tabindex="-1">E-BRAKE</button>
     </div>
-    <div id="vc-toast" aria-live="polite"></div>
-    <div id="shift-prompt" aria-live="polite" hidden></div>
-    <div id="hud-right-stack">
-      <div id="gear-strip" aria-label="Gear and speed">
-        <span id="gear-badge">S1</span>
-        <b id="gear-kmh">0</b>
-        <small>KM/H</small>
-        <span id="rpm-track"><i id="rpm-fill"></i></span>
-      </div>
-      <div id="hud-quick-btns">
-        <button type="button" id="hud-ebrake" aria-label="Hold for emergency brake" title="Emergency Brake (Space / B)">E-BRAKE</button>
-        <button type="button" id="hud-cam" aria-label="Switch camera" title="Camera (C)">CAM</button>
-        <button type="button" id="hud-pause" aria-label="Pause game" title="Pause (P)">❚❚</button>
-      </div>
-      <div id="hud-meta">
-        <div id="cam">CAM: COCKPIT</div>
-        <div id="tod">TIME: DAY (N)</div>
-        <div id="traf">TRAFFIC: MEDIUM</div>
-      </div>
+
+    <!-- Clean minimal speedometer + thin nitro bar (bottom-right) -->
+    <div id="spd">
+      <b id="kmh">0</b><span>KM/H</span>
+      <div id="nitro-track" aria-hidden="true"><i id="nitro-fill"></i></div>
     </div>
-    <div id="spd"><b id="kmh">0</b><span>km/h</span></div>
-    <canvas id="tach"></canvas>
+    <canvas id="tach" hidden></canvas>
+
+    <!-- Minimal city navigation: top-center objective + bottom-left minimap -->
     <div id="city-hud" aria-label="City navigation">
       <div id="city-obj">
-        <b id="city-obj-text">CITY FREE ROAM</b>
-        <span id="city-obj-sub">EXPLORE STREETS, CENTRAL PARK &amp; PARKING PLAZA</span>
+        <div id="city-obj-row">
+          <span id="city-arrow" aria-hidden="true">▲</span>
+          <b id="city-obj-text">Follow the coins to the checkpoint</b>
+          <span id="city-obj-dist"></span>
+        </div>
+        <span id="city-obj-sub"></span>
         <div id="city-hold-track" hidden><i id="city-hold-fill"></i></div>
       </div>
       <div id="city-map-wrap">
         <canvas id="city-map" width="168" height="168"></canvas>
-        <div id="city-map-label">CITY MAP</div>
-      </div>
-    </div>
-    <div id="cockpit-ui" aria-label="Vehicle controls">
-      <div id="cockpit-left-controls" class="ck-rail ck-left">
-        <button type="button" id="ck-horn" class="ck-btn ck-horn" title="Horn (Hold H)" aria-label="Horn">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 13h3l8 4V7l-8 4H4v2Zm13-2a3 3 0 0 1 0 2m2.2-4.2a6 6 0 0 1 0 6.4"/></svg>
-        </button>
-        <button type="button" id="ck-lowbeam" class="ck-btn ck-low" title="Low Beam Headlights (L)" aria-label="Low beam headlights" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M10 6.5c4.5 0 7 2.2 7 5.5s-2.5 5.5-7 5.5c-.8-3.6-.8-7.4 0-11ZM7.2 8.5L3 10m4.2 2L3 13.5m4.2 2L3 17"/></svg>
-        </button>
-        <button type="button" id="ck-highbeam" class="ck-btn ck-high" title="High Beam Headlights (F)" aria-label="High beam headlights" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M10 6.5c4.5 0 7 2.2 7 5.5s-2.5 5.5-7 5.5c-.8-3.6-.8-7.4 0-11ZM7.2 8.5H3m4.2 3.5H3m4.2 3.5H3"/></svg>
-        </button>
-      </div>
-      <div id="cockpit-right-controls" class="ck-rail ck-right">
-        <button type="button" id="ck-cam" class="ck-btn ck-cam" title="Switch Camera (C)" aria-label="Switch camera">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 8.5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7Zm13 2 5-2.5v8L16 13.5"/></svg>
-        </button>
-        <button type="button" id="ck-wipers" class="ck-btn ck-wiper" title="Windshield Wipers (X)" aria-label="Toggle wipers" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 16a9 9 0 0 1 16 0l-2.5 2.5a6.2 6.2 0 0 0-11 0L4 16Zm8 2 4.5-9.5"/></svg>
-        </button>
-        <button type="button" id="ck-hazards" class="ck-btn ck-hazard" title="Hazard Lights (Z)" aria-label="Toggle hazard lights" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 4.5 20.5 19h-17L12 4.5Zm0 4.5-4 7h8l-4-7Z"/></svg>
-        </button>
-        <button type="button" id="ck-music" class="ck-btn ck-sound" title="Toggle Sound" aria-label="Toggle sound" aria-pressed="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 17.5V6.5l10-2v11M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm10-2a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z"/></svg>
-        </button>
-      </div>
-      <div id="cockpit-prnd" aria-label="Gear selector">
-        <div class="prnd-labels">
-          <button type="button" data-prnd="P" class="prnd-btn" title="Park">P</button>
-          <button type="button" data-prnd="R" class="prnd-btn" title="Reverse">R</button>
-          <button type="button" data-prnd="N" class="prnd-btn" title="Neutral">N</button>
-          <button type="button" data-prnd="D" class="prnd-btn active" title="Drive (Auto)">D</button>
-        </div>
-        <div class="prnd-track" aria-hidden="true">
-          <span id="prnd-knob"></span>
-        </div>
       </div>
     </div>
   </div>
-  <div id="hint">W/↑ Gas · S/↓ Brake · A/D Steer · Space E-Brake</div>
-  <div id="warn">⚠ WRONG WAY · ONCOMING TRAFFIC</div>
+
+  <!-- Photo mode overlay (hides HUD, free orbit + download/share) -->
+  <div id="photo-ui" hidden>
+    <div class="photo-tip">Drag to orbit · Scroll to zoom</div>
+    <div class="photo-actions">
+      <button type="button" id="photo-shot" class="photo-btn primary">SAVE / SHARE</button>
+      <button type="button" id="photo-exit" class="photo-btn">EXIT PHOTO MODE</button>
+    </div>
+  </div>
+
+  <!-- Portrait phone rotate reminder (dismissible so game stays usable) -->
+  <div id="rotate-overlay" role="dialog" aria-label="Rotate device suggestion" hidden>
+    <div class="rotate-card">
+      <svg class="rotate-ico" viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="20" y="10" width="24" height="44" rx="5" fill="none" stroke="#00e5ff" stroke-width="3.5"/>
+        <circle cx="32" cy="47" r="2.2" fill="#00e5ff"/>
+        <path d="M52 24a20 20 0 0 0-8-10m0 0h7m-7 0v7" fill="none" stroke="#ffd564" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <h3>Rotate your phone for the best experience</h3>
+      <p>Landscape mode gives you wider road visibility and thumb-friendly controls.</p>
+      <button type="button" id="rotate-dismiss">Continue anyway</button>
+    </div>
+  </div>
+
+  <div id="hint">W/↑ Gas · S/↓ Brake · A/D Steer · Shift Nitro · Space Drift</div>
+  <div id="warn">⚠ WRONG WAY</div>
   <div id="revive-shield" aria-live="polite" hidden>PROTECTED · 2.0s</div>
   <div id="crash">CRASH!</div>
+
   <div id="paused" role="dialog" aria-modal="true" aria-labelledby="paused-title">
     <div class="pause-card">
       <div class="pause-kicker">VOLT RUSH</div>
       <h2 id="paused-title">PAUSED</h2>
       <p id="pause-reason" class="pause-reason" aria-live="polite" hidden></p>
-      <p class="pause-sub">HOW TO PLAY · CONTROLS</p>
-      <p class="pause-gear-note">Automatic transmission is the default. Manual gear keys: <kbd>T</kbd> Auto/Manual · <kbd>E</kbd> Shift Up · <kbd>Q</kbd> Shift Down.</p>
-      <div class="controls-grid">
-        <div class="ctrl-row"><span class="ctrl-label">Forward / Accelerate</span><span class="ctrl-keys"><kbd>W</kbd><kbd>↑</kbd></span></div>
-        <div class="ctrl-row"><span class="ctrl-label">Brake &amp; Reverse</span><span class="ctrl-keys"><kbd>S</kbd><kbd>↓</kbd></span></div>
-        <div class="ctrl-row"><span class="ctrl-label">Emergency Brake</span><span class="ctrl-keys"><kbd>Space</kbd><kbd>B</kbd></span></div>
-        <div class="ctrl-row"><span class="ctrl-label">Steer Left</span><span class="ctrl-keys"><kbd>A</kbd><kbd>←</kbd></span></div>
-        <div class="ctrl-row"><span class="ctrl-label">Steer Right</span><span class="ctrl-keys"><kbd>D</kbd><kbd>→</kbd></span></div>
-        <div class="ctrl-row"><span class="ctrl-label">Shift Up (Manual)</span><span class="ctrl-keys"><kbd>E</kbd></span></div>
-        <div class="ctrl-row"><span class="ctrl-label">Shift Down (Manual)</span><span class="ctrl-keys"><kbd>Q</kbd></span></div>
-        <div class="ctrl-row"><span class="ctrl-label">Toggle Auto / Manual Gearbox</span><span class="ctrl-keys"><kbd>T</kbd></span></div>
-        <div class="ctrl-row"><span class="ctrl-label">Camera (Chase / Close / Hood / Cockpit)</span><span class="ctrl-keys"><kbd>C</kbd></span></div>
-        <div class="ctrl-row"><span class="ctrl-label">Traffic Density</span><span class="ctrl-keys"><kbd>V</kbd></span></div>
-        <div class="ctrl-row"><span class="ctrl-label">Time of Day</span><span class="ctrl-keys"><kbd>N</kbd></span></div>
-        <div class="ctrl-row"><span class="ctrl-label">Speed Effects</span><span class="ctrl-keys"><kbd>G</kbd></span></div>
-        <div class="ctrl-row"><span class="ctrl-label">Horn &amp; Flash</span><span class="ctrl-keys"><kbd>H</kbd></span></div>
-        <div class="ctrl-row"><span class="ctrl-label">Pause / Resume</span><span class="ctrl-keys"><kbd>P</kbd></span></div>
+
+      <!-- Secondary telemetry moved cleanly into Pause menu -->
+      <div class="pause-stats-grid" aria-label="Current drive stats">
+        <div class="ps-item"><span>CREDITS</span><b id="ps-vc">0 VC</b></div>
+        <div class="ps-item"><span>DISTANCE</span><b id="ps-dist">0.00 km</b></div>
+        <div class="ps-item"><span>GEAR</span><b id="ps-gear">D</b></div>
+        <div class="ps-item"><span>RPM</span><b id="ps-rpm">900</b></div>
+        <div class="ps-item"><span>DAMAGE</span><b id="ps-dmg">0%</b></div>
+        <div class="ps-item"><span>BEST DRIFT</span><b id="ps-drift">0</b></div>
       </div>
+
+      <div class="pause-toggles">
+        <button type="button" id="ps-time-btn" class="mp-mini">TIME: DAY</button>
+        <button type="button" id="ps-weather-btn" class="mp-mini">WEATHER: CLEAR</button>
+        <button type="button" id="ps-lights-btn" class="mp-mini">LIGHTS: AUTO</button>
+        <button type="button" id="ps-full-btn" class="mp-mini">FULLSCREEN</button>
+      </div>
+
       <div class="pause-audio-row">
         <label for="horn-vol">Horn Volume</label>
         <input id="horn-vol" type="range" min="0" max="100" value="75" />
         <button type="button" id="audio-mute" class="mp-mini">SOUND: ON</button>
       </div>
-      <p class="pause-touch-note">Touch: use the on-screen steering wheel or arrows, RACE / BRAKE pedals, HORN button, and top bar buttons.</p>
+
+      <p class="pause-sub">CONTROLS</p>
+      <div class="controls-grid">
+        <div class="ctrl-row"><span class="ctrl-label">Gas / Accelerate</span><span class="ctrl-keys"><kbd>W</kbd><kbd>↑</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Brake / Reverse</span><span class="ctrl-keys"><kbd>S</kbd><kbd>↓</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Steer Left / Right</span><span class="ctrl-keys"><kbd>A</kbd><kbd>D</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Nitro Boost</span><span class="ctrl-keys"><kbd>Shift</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Handbrake / Drift</span><span class="ctrl-keys"><kbd>Space</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Camera / Photo Mode</span><span class="ctrl-keys"><kbd>C</kbd><kbd>O</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Horn &amp; Flash</span><span class="ctrl-keys"><kbd>H</kbd></span></div>
+        <div class="ctrl-row"><span class="ctrl-label">Time / Lights</span><span class="ctrl-keys"><kbd>N</kbd><kbd>L</kbd></span></div>
+      </div>
+      <p class="pause-touch-note">Touch: Left/Right arrows or wheel on the left · Brake, Gas, Drift &amp; NOS on the right.</p>
       <div class="pause-actions">
         <button type="button" id="resume-btn">RESUME</button>
         <button type="button" id="restart-btn" class="pause-menu-btn">RESTART</button>
-        <button type="button" id="menu-return-btn" class="pause-menu-btn">RETURN TO MAIN MENU</button>
+        <button type="button" id="menu-return-btn" class="pause-menu-btn">MAIN MENU</button>
       </div>
       <div id="pause-confirm" class="pause-confirm" role="alertdialog" aria-modal="false" aria-labelledby="pause-confirm-text" hidden>
-        <p id="pause-confirm-text">Return to the main menu? Current drive progress will end. Saved credits, cars, upgrades, and career progress are kept.</p>
+        <p id="pause-confirm-text">Return to the main menu? Saved credits, cars, upgrades, and career progress are kept.</p>
         <div class="pause-confirm-actions">
           <button type="button" id="pause-confirm-cancel" class="pause-confirm-btn cancel">CANCEL</button>
           <button type="button" id="pause-confirm-ok" class="pause-confirm-btn confirm">CONFIRM</button>
         </div>
       </div>
-      <small>Click outside or press P to resume · 3D Cars: Collect Cars (CC BY 4.0)</small>
+      <small>Press P to resume · 3D Cars: Collect Cars (CC BY 4.0)</small>
     </div>
   </div>
   <div id="mode-loading" class="mode-loading" role="status" aria-live="polite" hidden>

@@ -464,12 +464,14 @@ export class Road {
           }
 
           const awRoll = rnd();
-          if (awRoll > 0.25) {
-            const awKey = awRoll > 0.72 ? 'awningRed' : awRoll > 0.48 ? 'awningGreen' : 'awningBlue';
-            const faceX = side * (setback - 0.75);
-            const aw = new THREE.BoxGeometry(1.6, 0.22, bw - 2.4);
-            aw.rotateZ(side * 0.28);
-            aw.translate(faceX, 3.55, bz);
+          if (awRoll > 0.35) {
+            const awKey = awRoll > 0.74 ? 'awningRed' : awRoll > 0.54 ? 'awningGreen' : 'awningBlue';
+            // Anchor awning inner edge inside the building front wall (setback) so it never floats
+            const awDepth = 1.05;
+            const faceX = side * (setback - awDepth * 0.38);
+            const aw = new THREE.BoxGeometry(awDepth, 0.16, Math.max(4, bw - 3.2));
+            aw.rotateZ(side * 0.22);
+            aw.translate(faceX, 3.35, bz);
             addG(awKey, aw);
           }
 

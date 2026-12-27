@@ -1,5 +1,7 @@
 import { LEVELS } from './levels.js';
-import { getCarById } from './catalog.js';
+import { CARS, getCarById } from './catalog.js';
+import { getDailyChallenge } from './economy.js';
+import { computeDailyLoginState, computeNextCarProgress, ACHIEVEMENTS } from './gameplay-systems.js';
 import { crazyGames } from './crazygames.js';
 import { playgama } from './playgama.js';
 import { CITY_CHALLENGES, isStage2Unlocked, loadCityProgress } from './city-data.js';
@@ -125,11 +127,47 @@ export class LevelMenu {
         <div class="vr-grid" id="vm-career-grid"></div>
       </aside>
 
+      <div class="vm-retention" id="vm-retention">
+        <div class="vm-ret-card vm-daily-card">
+          <div class="vm-ret-row">
+            <span class="vm-ret-label">DAILY</span>
+            <b class="vm-streak" id="vm-streak">0D STREAK</b>
+          </div>
+          <div class="vm-ret-desc" id="vm-daily-desc">Drive 5 km today</div>
+          <button type="button" class="vm-claim-btn" id="vm-claim-login" hidden>CLAIM +200 VC</button>
+        </div>
+        <div class="vm-ret-card vm-nextcar-card">
+          <div class="vm-ret-row">
+            <span class="vm-ret-label">NEXT CAR</span>
+            <b id="vm-nextcar-name">—</b>
+          </div>
+          <div class="vm-nextcar-track"><i id="vm-nextcar-fill"></i></div>
+          <div class="vm-ret-sub" id="vm-nextcar-sub"></div>
+        </div>
+      </div>
+
+      <div class="vm-onboard-tip" id="vm-onboard-tip" hidden>
+        <span><b>VC</b> buys cars &amp; upgrades · <b>1/10</b> shows your garage collection.</span>
+        <button type="button" id="vm-tip-close" aria-label="Got it">OK</button>
+      </div>
+
+      <div class="vm-badges-modal" id="vm-badges-modal" hidden>
+        <div class="vm-badges-card">
+          <div class="vm-badges-head">
+            <h3>BADGES &amp; RECORDS</h3>
+            <button type="button" id="vm-badges-close" aria-label="Close">✕</button>
+          </div>
+          <div class="vm-records-row" id="vm-records-row"></div>
+          <div class="vm-badges-list" id="vm-badges-list"></div>
+        </div>
+      </div>
+
       <footer class="vm-bottom">
         <div class="vm-tagline-block">
           <span class="vm-tagline">FEEL THE POWER. OWN THE ROAD.</span>
         </div>
         <div class="vm-quick">
+          <button type="button" class="vm-qbtn" id="vm-badges-btn">BADGES</button>
           <button type="button" class="vm-qbtn" data-gar="shop">SHOP</button>
           <button type="button" class="vm-qbtn" data-gar="upgrades">UPGRADES</button>
           <button type="button" class="vm-qbtn vm-sound-btn" id="vm-sound-btn" aria-label="Toggle sound">
@@ -182,7 +220,7 @@ export class LevelMenu {
       btn.addEventListener('click', () => {
         this._setActive(action);
         if (action === 'play') {
-          this.launch(null);
+          this.launchCity(null);
         } else if (action === 'career') {
           this.setCareerOpen(!this.careerOpen);
         } else if (action === 'garage') {
@@ -234,6 +272,59 @@ export class LevelMenu {
         if (this.onOpenGarage) this.onOpenGarage(btn.dataset.gar);
       });
     });
+    const claimBtn = this.root.querySelector('#vm-claim-login');
+    if (claimBtn) {
+      claimBtn.addEventListener('click', () => {
+        const res = this.store?.claimDailyLogin?.();
+        if (res?.ok) this.render();
+      });
+    }
+    const tipClose = this.root.querySelector('#vm-tip-close');
+    if (tipClose) {
+      tipClose.addEventListener('click', () => {
+        this.store?.markOnboarding?.('menuTipSeen');
+        const tip = this.root.querySelector('#vm-onboard-tip');
+        if (tip) tip.hidden = true;
+      });
+    }
+    const badgesBtn = this.root.querySelector('#vm-badges-btn');
+    const badgesModal = this.root.querySelector('#vm-badges-modal');
+    const badgesClose = this.root.querySelector('#vm-badges-close');
+    if (badgesBtn && badgesModal) {
+      badgesBtn.addEventListener('click', () => {
+        this._renderBadgesModal();
+        badgesModal.hidden = false;
+      });
+    }
+    if (badgesClose && badgesModal) {
+      badgesClose.addEventListener('click', () => { badgesModal.hidden = true; });
+    }
+    if (badgesModal) {
+      badgesModal.addEventListener('click', e => {
+        if (e.target === badgesModal) badgesModal.hidden = true;
+      });
+    }
+  }
+
+  _renderBadgesModal() {
+    const p = this.store?.getProfile?.();
+    const recEl = this.root.querySelector('#vm-records-row');
+    const listEl = this.root.querySelector('#vm-badges-list');
+    if (!p || !recEl || !listEl) return;
+    const totalStars = Object.values(p.missionStars || {}).reduce((s, n) => s + (Number(n) || 0), 0);
+    recEl.innerHTML = `
+      <div><b>${Math.round(p.stats?.bestDriftScore || 0).toLocaleString()}</b><span>BEST DRIFT</span></div>
+      <div><b>${((p.stats?.totalDistanceM || 0) / 1000).toFixed(1)} km</b><span>DISTANCE</span></div>
+      <div><b>★ ${totalStars}</b><span>STARS</span></div>
+    `;
+    const unlocked = new Set(p.achievements || []);
+    listEl.innerHTML = ACHIEVEMENTS.map(a => {
+      const done = unlocked.has(a.id);
+      return `<div class="vm-badge-item${done ? ' done' : ''}">
+        <div><b>${done ? '✓ ' : ''}${a.title}</b><small>${a.desc}</small></div>
+        <em>+${a.rewardVC} VC</em>
+      </div>`;
+    }).join('');
   }
 
   _bindSound() {
@@ -286,6 +377,7 @@ export class LevelMenu {
     this.drawer.classList.toggle('show', this.careerOpen);
     this.drawer.setAttribute('aria-hidden', this.careerOpen ? 'false' : 'true');
     this.careerBtn?.setAttribute('aria-expanded', this.careerOpen ? 'true' : 'false');
+    document.body.classList.toggle('vr-career-open', this.careerOpen);
     if (this.careerOpen) {
       this._setActive('career');
     } else if (this.activeKey === 'career') {
@@ -314,6 +406,39 @@ export class LevelMenu {
       this.careerMeta.textContent = `${done} / ${LEVELS.length} COMPLETED · ${p.ownedCars.length}/10 CARS`;
       const carName = getCarById(p.selectedCarId).name.toUpperCase();
       this.playerEl.textContent = this.cgUser?.username ? this.cgUser.username.toUpperCase() : carName;
+
+      // Daily login + streak + daily challenge
+      const dayKey = new Date().toISOString().slice(0, 10);
+      const loginState = computeDailyLoginState(p.daily || {}, dayKey);
+      const streakEl = this.root.querySelector('#vm-streak');
+      const dailyDesc = this.root.querySelector('#vm-daily-desc');
+      const claimBtn = this.root.querySelector('#vm-claim-login');
+      const dc = getDailyChallenge();
+      if (streakEl) streakEl.textContent = `${loginState.streak}D STREAK`;
+      if (dailyDesc) dailyDesc.textContent = p.daily?.claimed ? '✓ Daily challenge done' : dc.label;
+      if (claimBtn) {
+        claimBtn.hidden = !loginState.canClaim;
+        if (loginState.canClaim) claimBtn.textContent = `CLAIM +${loginState.rewardVC} VC`;
+      }
+
+      // Next car progress bar
+      const prog = computeNextCarProgress(CARS, p.ownedCars || [], p.credits || 0);
+      const ncName = this.root.querySelector('#vm-nextcar-name');
+      const ncFill = this.root.querySelector('#vm-nextcar-fill');
+      const ncSub = this.root.querySelector('#vm-nextcar-sub');
+      if (prog.car) {
+        if (ncName) ncName.textContent = prog.car.name.toUpperCase();
+        if (ncFill) ncFill.style.width = `${prog.pct}%`;
+        if (ncSub) ncSub.textContent = prog.remaining === 0 ? 'Ready to buy in Shop!' : `${prog.remaining.toLocaleString()} VC to go (${prog.ownedCount}/${prog.totalCount})`;
+      } else {
+        if (ncName) ncName.textContent = 'ALL OWNED';
+        if (ncFill) ncFill.style.width = '100%';
+        if (ncSub) ncSub.textContent = `${prog.totalCount}/${prog.totalCount} cars collected`;
+      }
+
+      // One-time VC & collection tooltip
+      const tip = this.root.querySelector('#vm-onboard-tip');
+      if (tip) tip.hidden = Boolean(p.onboarding?.menuTipSeen);
     } else {
       const unlocked = this.unlocked;
       this.lvlEl.textContent = `${unlocked}/${LEVELS.length}`;
@@ -326,45 +451,43 @@ export class LevelMenu {
   render() {
     this._syncProfile();
     const completed = this.store ? (this.store.getProfile().completedLevels || []) : [];
+    const starsMap = this.store ? (this.store.getProfile().missionStars || {}) : {};
     const cityUnlocked = isStage2Unlocked(completed);
     const cityTab = this.stageTabs.find(t => t.dataset.stage === 'city');
-    if (cityTab) cityTab.textContent = cityUnlocked ? 'STAGE 2 · CITY' : 'STAGE 2 · LOCKED';
+    if (cityTab) cityTab.textContent = 'STAGE 2 · CITY';
 
     this.grid.innerHTML = '';
     if (this.stageTab === 'city') {
       const doneCity = loadCityProgress();
-      if (this.careerKicker) this.careerKicker.textContent = 'OPEN CITY & PARKING';
-      this.careerMeta.textContent = cityUnlocked
-        ? `${doneCity.length} / ${CITY_CHALLENGES.length} CITY CHALLENGES COMPLETED`
-        : `LOCKED · COMPLETE HIGHWAY LEVEL 10 (${completed.length}/10)`;
-
-      if (!cityUnlocked) {
-        const lockCard = el(
-          'div',
-          'vm-city-lock',
-          `<b>OPEN CITY LOCKED</b><p>Complete Highway Level 10 (Ultimate Rush) to unlock the full Stage 2 City Map with Free Roam and ${CITY_CHALLENGES.length} parking &amp; checkpoint challenges.</p>`
-        );
-        this.grid.appendChild(lockCard);
-        return;
-      }
+      if (this.careerKicker) this.careerKicker.textContent = 'OPEN CITY & MISSIONS';
+      this.careerMeta.textContent = `${doneCity.length} / ${CITY_CHALLENGES.length} CITY MISSIONS COMPLETED`;
 
       const roam = el(
         'button',
         'vr-level vr-city-roam',
-        `<b>∞</b><span>City Free Roam</span><small>Explore avenues, Central Park &amp; Grand Parking Plaza freely</small>`
+        `<b>∞</b><span>City Free Roam</span><small>Follow coin trails, drift, evade police &amp; explore</small>`
       );
       roam.type = 'button';
       roam.addEventListener('click', () => this.launchCity(null));
       this.grid.appendChild(roam);
 
+      const tagLabels = {
+        parking: 'PARKING',
+        checkpoints: 'GATES',
+        delivery: 'DELIVERY',
+        drift: 'DRIFT',
+        nocollision: 'CLEAN',
+      };
       CITY_CHALLENGES.forEach((ch, i) => {
         const done = doneCity.includes(ch.id);
+        const st = Number(starsMap[ch.id] || (done ? 1 : 0));
+        const starStr = st > 0 ? ' ' + '★'.repeat(st) + '☆'.repeat(3 - st) : '';
         const cls = 'vr-level' + (done ? ' done' : '');
-        const tag = ch.type === 'parking' ? 'PARKING' : 'CHECKPOINTS';
+        const tag = tagLabels[ch.type] || 'MISSION';
         const b = el(
           'button',
           cls,
-          `<b>${String(i + 1).padStart(2, '0')}</b><span>${done ? '✓ ' : ''}${ch.name}<em class="vr-city-tag ${ch.type}">${tag}</em></span><small>${ch.goal} · +${ch.rewardVC} VC</small>`
+          `<b>${String(i + 1).padStart(2, '0')}</b><span>${ch.name}<em class="vr-city-tag ${ch.type}">${tag}</em>${starStr ? `<em class="vr-stars">${starStr}</em>` : ''}</span><small>${ch.goal} · +${ch.rewardVC} VC</small>`
         );
         b.type = 'button';
         b.addEventListener('click', () => this.launchCity(i));
@@ -419,15 +542,18 @@ export class LevelMenu {
     this.render();
     const ch = challengeIndex !== null ? CITY_CHALLENGES[challengeIndex] : null;
     const hasNext = won && challengeIndex !== null && challengeIndex < CITY_CHALLENGES.length - 1;
+    const stars = Number(stats?.stars || 0);
+    const starsHtml = won ? `<div class="vr-res-stars">${'★'.repeat(stars)}${'☆'.repeat(Math.max(0, 3 - stars))}</div>` : '';
     const done = el('div', 'vr-result');
     done.innerHTML = `<div class="vr-result-card">
-      <div class="vr-kicker">${won ? 'CITY CHALLENGE COMPLETE' : 'CHALLENGE FAILED'}</div>
+      <div class="vr-kicker">${won ? 'MISSION COMPLETE' : 'MISSION FAILED'}</div>
+      ${starsHtml}
       <h2>${won ? (ch ? ch.name.toUpperCase() : 'GREAT DRIVE!') : 'TRY AGAIN'}</h2>
-      <p>${won ? `Cleared in ${stats.time.toFixed(1)}s with ${stats.wallHits} curb/wall hit${stats.wallHits === 1 ? '' : 's'}.` : reason}</p>
-      <div class="vr-stats">${Math.round(stats.maxSpeed * 3.6)} <small>KM/H TOP SPEED</small>${earnedVC > 0 ? `<br>+${earnedVC.toLocaleString()} <small>VC EARNED</small>` : ''}</div>
-      <button type="button" class="vr-next">${won ? (hasNext ? 'NEXT CITY CHALLENGE' : 'CITY FREE ROAM') : 'RETRY CHALLENGE'}</button>
+      <p>${won ? `Cleared in ${stats.time.toFixed(1)}s with ${stats.wallHits} hit${stats.wallHits === 1 ? '' : 's'}.` : reason}</p>
+      <div class="vr-stats">${Math.round((stats.maxSpeed || 0) * 3.6)} <small>KM/H TOP SPEED</small>${stats.driftScore ? `<br>${Math.round(stats.driftScore).toLocaleString()} <small>DRIFT PTS</small>` : ''}${earnedVC > 0 ? `<br>+${earnedVC.toLocaleString()} <small>VC EARNED</small>` : ''}</div>
+      <button type="button" class="vr-next">${won ? (hasNext ? 'NEXT MISSION' : 'CITY FREE ROAM') : 'RETRY MISSION'}</button>
       <button type="button" class="vr-menu-btn vr-roam-btn">CITY FREE ROAM</button>
-      <button type="button" class="vr-menu-btn vr-lvl-btn">STAGE 2 SELECT</button>
+      <button type="button" class="vr-menu-btn vr-lvl-btn">CITY MISSIONS</button>
     </div>`;
     document.body.appendChild(done);
     done.querySelector('.vr-next').onclick = () => {
