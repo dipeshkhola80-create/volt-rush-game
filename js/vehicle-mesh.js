@@ -92,28 +92,30 @@ function getGrilleTexture() {
   return _grilleTex;
 }
 
-function getPlateTexture(text = 'VR 26 GT') {
+function getPlateTexture(text = 'HR 26 VR') {
   if (_plateCache.has(text)) return _plateCache.get(text);
   const c = document.createElement('canvas');
   c.width = 256; c.height = 64;
   const x = c.getContext('2d');
-  x.fillStyle = '#f2f4f7';
+  x.fillStyle = '#f4f6f9';
   x.fillRect(0, 0, 256, 64);
   x.strokeStyle = '#181c22';
   x.lineWidth = 4;
   x.strokeRect(2, 2, 252, 60);
-  x.fillStyle = '#1844a8';
-  x.fillRect(4, 4, 24, 56);
+  x.fillStyle = '#0c4aa6';
+  x.fillRect(4, 4, 28, 56);
   x.fillStyle = '#f5d042';
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    x.fillRect(15 + Math.cos(a) * 6, 22 + Math.sin(a) * 6, 2, 2);
-  }
-  x.fillStyle = '#101419';
-  x.font = '800 34px "Arial Narrow", system-ui, Arial, sans-serif';
+  x.fillRect(12, 12, 12, 4);
+  x.fillStyle = '#ffffff';
+  x.font = '800 12px system-ui, Arial, sans-serif';
   x.textAlign = 'center';
   x.textBaseline = 'middle';
-  x.fillText(text, 141, 34);
+  x.fillText('IND', 18, 43);
+  x.fillStyle = '#101419';
+  x.font = '900 30px "Arial Narrow", "Oxanium", system-ui, Arial, sans-serif';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText(String(text || 'HR 26 VR').slice(0, 10), 144, 34);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   _plateCache.set(text, t);
@@ -254,252 +256,366 @@ export function getContactShadowTexture() {
 // - gh: greenhouse stations [zNorm, hwBot, hwTop, yBot, yTop]
 function getCarDesign(shapeId) {
   switch (shapeId) {
-    // 1. Sharp 5-Door Hot Hatch (Focus RS / Golf GTI / Scirocco look)
-    case 'hatch-coupe':
+    // 1. Maruti Suzuki Baleno Alpha — sleek Nexa premium hatchback
+    case 'baleno-hatch':
       return {
-        plate: 'VR-26 RS',
+        plate: 'MH 02 VR',
         roundLights: false,
-        wheelF: -0.32, wheelR: 0.315, archScale: 1.09,
-        noseCurve: 0.062, tailCurve: 0.042,
-        grilleX: 0.24, grilleY0: 0.27, grilleY1: 0.38,
-        lowerX: 0.33, lowerY0: 0.145, lowerY1: 0.235,
-        headX0: 0.21, headX1: 0.44, headY0: 0.34, headY1: 0.41, headSweep: 0.022,
-        tailX0: 0.21, tailX1: 0.44, tailY0: 0.465, tailY1: 0.545, tailSweep: 0.014,
+        wheelF: -0.315, wheelR: 0.315, archScale: 1.11,
+        noseCurve: 0.068, tailCurve: 0.052,
+        grilleX: 0.27, grilleY0: 0.28, grilleY1: 0.40,
+        lowerX: 0.35, lowerY0: 0.14, lowerY1: 0.23,
+        headX0: 0.23, headX1: 0.45, headY0: 0.36, headY1: 0.435, headSweep: 0.026,
+        tailX0: 0.20, tailX1: 0.44, tailY0: 0.47, tailY1: 0.56, tailSweep: 0.015,
         fogLights: true, chromeSlat: true,
         mirrorZ: -0.155, handleZ: [0.02, 0.24], doorSeamZ: [-0.155, 0.095, 0.31],
         hasAntenna: true, hasBumperChrome: false, rearHatch: true,
-        beltY: 0.59,
-        stations: [
-          [-0.50, 0.425, 0.45, 0.415, 0.135, 0.29, 0.425, 0.015],
-          [-0.45, 0.465, 0.49, 0.455, 0.125, 0.32, 0.485, 0.024],
-          [-0.36, 0.495, 0.51, 0.47,  0.125, 0.35, 0.55,  0.028],
-          [-0.22, 0.485, 0.50, 0.468, 0.125, 0.36, 0.585, 0.022],
-          [ 0.02, 0.485, 0.50, 0.47,  0.125, 0.37, 0.60,  0.018],
-          [ 0.25, 0.49, 0.505, 0.47,  0.125, 0.38, 0.618, 0.018],
-          [ 0.40, 0.485, 0.50, 0.46,  0.13,  0.38, 0.618, 0.018],
-          [ 0.47, 0.46, 0.475, 0.44,  0.145, 0.36, 0.59,  0.014],
-          [ 0.50, 0.43, 0.45, 0.42,   0.155, 0.34, 0.56,  0.010],
-        ],
-        gh: [
-          [-0.21, 0.435, 0.40, 0.575, 0.585],
-          [-0.03, 0.44,  0.37, 0.59,  0.945],
-          [ 0.19, 0.44,  0.368, 0.60, 0.945],
-          [ 0.35, 0.43,  0.36, 0.608, 0.90],
-          [ 0.45, 0.415, 0.38, 0.585, 0.61],
-        ],
-        bPillarZ: 0.075, cPillarZ: 0.295,
-      };
-    // 2. Rally AWD Sport Sedan (WRX / Evo X / A4 style)
-    case 'tuner-sedan':
-      return {
-        plate: 'KR-04 ST',
-        roundLights: false,
-        wheelF: -0.315, wheelR: 0.295, archScale: 1.13,
-        noseCurve: 0.055, tailCurve: 0.042,
-        grilleX: 0.23, grilleY0: 0.32, grilleY1: 0.43,
-        lowerX: 0.32, lowerY0: 0.145, lowerY1: 0.26,
-        headX0: 0.22, headX1: 0.44, headY0: 0.35, headY1: 0.42, headSweep: 0.022,
-        tailX0: 0.21, tailX1: 0.44, tailY0: 0.455, tailY1: 0.535, tailSweep: 0.012,
-        fogLights: true, chromeSlat: true, hoodScoop: true,
-        mirrorZ: -0.155, handleZ: [0.00, 0.22], doorSeamZ: [-0.155, 0.075, 0.28],
-        hasAntenna: true, hasBumperChrome: false, rearHatch: false,
         beltY: 0.585,
         stations: [
-          [-0.50, 0.43, 0.455, 0.425, 0.125, 0.30, 0.44,  0.015],
-          [-0.44, 0.47, 0.495, 0.46,  0.12,  0.32, 0.495, 0.025],
-          [-0.33, 0.495, 0.515, 0.47, 0.12,  0.35, 0.55,  0.026],
-          [-0.20, 0.485, 0.50, 0.465, 0.12,  0.36, 0.575, 0.020],
-          [ 0.06, 0.485, 0.50, 0.465, 0.12,  0.36, 0.59,  0.016],
-          [ 0.28, 0.495, 0.515, 0.47, 0.125, 0.37, 0.60,  0.018],
-          [ 0.40, 0.485, 0.50, 0.455, 0.135, 0.36, 0.585, 0.015],
-          [ 0.47, 0.46, 0.475, 0.435, 0.15,  0.34, 0.555, 0.012],
-          [ 0.50, 0.43, 0.45, 0.415,  0.16,  0.32, 0.525, 0.008],
+          [-0.50, 0.42, 0.45, 0.41, 0.14, 0.29, 0.435, 0.018],
+          [-0.44, 0.465, 0.495, 0.45, 0.135, 0.33, 0.495, 0.028],
+          [-0.33, 0.495, 0.515, 0.47, 0.135, 0.36, 0.555, 0.030],
+          [-0.20, 0.485, 0.505, 0.468, 0.135, 0.37, 0.585, 0.024],
+          [ 0.03, 0.485, 0.505, 0.47, 0.135, 0.38, 0.598, 0.020],
+          [ 0.26, 0.49, 0.51, 0.472, 0.135, 0.39, 0.615, 0.020],
+          [ 0.40, 0.485, 0.50, 0.46, 0.14, 0.39, 0.615, 0.018],
+          [ 0.47, 0.455, 0.475, 0.435, 0.155, 0.36, 0.585, 0.014],
+          [ 0.50, 0.425, 0.445, 0.415, 0.165, 0.34, 0.55, 0.010],
         ],
         gh: [
-          [-0.21, 0.435, 0.41, 0.565, 0.58],
-          [-0.05, 0.44, 0.378, 0.58, 0.965],
-          [ 0.15, 0.44, 0.378, 0.585, 0.975],
-          [ 0.29, 0.43, 0.37, 0.59, 0.91],
-          [ 0.38, 0.415, 0.38, 0.58, 0.60],
+          [-0.20, 0.435, 0.40, 0.57, 0.58],
+          [-0.02, 0.44, 0.375, 0.585, 0.96],
+          [ 0.18, 0.44, 0.37, 0.598, 0.96],
+          [ 0.35, 0.43, 0.362, 0.605, 0.905],
+          [ 0.455, 0.41, 0.375, 0.58, 0.61],
         ],
-        bPillarZ: 0.06, cPillarZ: 0.26,
+        bPillarZ: 0.075, cPillarZ: 0.29,
       };
-    // 3. Classic/Modern Muscle Fastback (Challenger / Mustang / Camaro style)
-    case 'muscle':
+    // 2. Maruti Suzuki Brezza ZXi+ — upright boxy compact SUV with cladding & dual-tone roof
+    case 'brezza-suv':
       return {
-        plate: 'V8-69 SS',
-        roundLights: true,
-        wheelF: -0.32, wheelR: 0.30, archScale: 1.13,
-        noseCurve: 0.038, tailCurve: 0.032,
-        grilleX: 0.38, grilleY0: 0.34, grilleY1: 0.47,
-        lowerX: 0.32, lowerY0: 0.15, lowerY1: 0.25,
-        headX0: 0.23, headX1: 0.435, headY0: 0.365, headY1: 0.46,
-        tailX0: 0.22, tailX1: 0.45, tailY0: 0.44, tailY1: 0.535,
-        fogLights: true, chromeSlat: false, hoodScoop: true,
-        mirrorZ: -0.09, handleZ: [0.11], doorSeamZ: [-0.11, 0.19],
-        hasAntenna: false, hasBumperChrome: true, rearHatch: false,
+        plate: 'DL 01 BZ',
+        roundLights: false,
+        wheelF: -0.312, wheelR: 0.312, archScale: 1.13,
+        noseCurve: 0.044, tailCurve: 0.032,
+        grilleX: 0.29, grilleY0: 0.36, grilleY1: 0.45,
+        lowerX: 0.36, lowerY0: 0.16, lowerY1: 0.27,
+        headX0: 0.24, headX1: 0.46, headY0: 0.37, headY1: 0.45, headSweep: 0.014,
+        tailX0: 0.19, tailX1: 0.45, tailY0: 0.48, tailY1: 0.555, tailSweep: 0.008,
+        fogLights: true, horizontalSlats: 2,
+        hasCladding: true, hasRoofRails: true, hasSkidPlate: true, blackRoof: true,
+        mirrorZ: -0.155, handleZ: [0.02, 0.24], doorSeamZ: [-0.155, 0.095, 0.32],
+        hasAntenna: true, rearHatch: true,
         beltY: 0.60,
         stations: [
-          [-0.50, 0.44, 0.46, 0.435, 0.14,  0.32, 0.48,  0.014],
-          [-0.44, 0.475, 0.495, 0.465, 0.13, 0.34, 0.53, 0.026],
-          [-0.32, 0.495, 0.515, 0.478, 0.13, 0.37, 0.585, 0.028],
-          [-0.12, 0.485, 0.50, 0.47,   0.13, 0.38, 0.61,  0.024],
-          [ 0.10, 0.485, 0.50, 0.47,   0.13, 0.39, 0.62,  0.018],
-          [ 0.30, 0.505, 0.52, 0.48,   0.135, 0.40, 0.63, 0.020],
-          [ 0.42, 0.485, 0.50, 0.46,   0.145, 0.39, 0.595, 0.015],
-          [ 0.48, 0.46, 0.475, 0.44,   0.16,  0.36, 0.555, 0.010],
-          [ 0.50, 0.435, 0.455, 0.425, 0.17,  0.34, 0.525, 0.008],
+          [-0.50, 0.44, 0.465, 0.44, 0.16, 0.33, 0.49, 0.014],
+          [-0.44, 0.475, 0.50, 0.47, 0.155, 0.36, 0.55, 0.020],
+          [-0.31, 0.50, 0.52, 0.485, 0.155, 0.39, 0.585, 0.020],
+          [-0.18, 0.49, 0.51, 0.478, 0.155, 0.40, 0.60, 0.016],
+          [ 0.05, 0.49, 0.51, 0.478, 0.155, 0.40, 0.605, 0.014],
+          [ 0.28, 0.495, 0.515, 0.48, 0.155, 0.41, 0.612, 0.014],
+          [ 0.41, 0.485, 0.50, 0.468, 0.16, 0.40, 0.61, 0.012],
+          [ 0.475, 0.46, 0.478, 0.445, 0.17, 0.38, 0.585, 0.010],
+          [ 0.50, 0.435, 0.455, 0.425, 0.18, 0.36, 0.56, 0.008],
         ],
         gh: [
-          [-0.13, 0.435, 0.415, 0.60, 0.61],
-          [ 0.01, 0.435, 0.375, 0.61, 0.975],
-          [ 0.18, 0.44, 0.375, 0.62, 0.97],
-          [ 0.35, 0.425, 0.375, 0.61, 0.64],
+          [-0.19, 0.445, 0.42, 0.585, 0.595],
+          [-0.04, 0.448, 0.405, 0.595, 0.965],
+          [ 0.22, 0.448, 0.405, 0.60, 0.97],
+          [ 0.39, 0.438, 0.398, 0.602, 0.945],
+          [ 0.465, 0.425, 0.40, 0.585, 0.62],
         ],
-        bPillarZ: 0.13, cPillarZ: 0.28,
+        bPillarZ: 0.075, cPillarZ: 0.30,
       };
-    // 4. Sleek Sport Coupe (370Z / GT86 / Supra style)
-    case 'fastback':
+    // 3. Mahindra Thar 4x4 — iconic flat-fender boxy Indian off-roader w/ 7-slat grille & rear spare
+    case 'thar-4x4':
       return {
-        plate: 'VP-86 GT',
-        roundLights: false,
-        wheelF: -0.315, wheelR: 0.30, archScale: 1.13,
-        noseCurve: 0.062, tailCurve: 0.048,
-        grilleX: 0.27, grilleY0: 0.17, grilleY1: 0.33,
-        lowerX: 0.34, lowerY0: 0.135, lowerY1: 0.22,
-        headX0: 0.24, headX1: 0.455, headY0: 0.36, headY1: 0.445,
-        tailX0: 0.22, tailX1: 0.45, tailY0: 0.44, tailY1: 0.525,
-        fogLights: true, chromeSlat: false,
-        mirrorZ: -0.13, handleZ: [0.09], doorSeamZ: [-0.14, 0.16],
-        hasAntenna: false, hasBumperChrome: false, rearHatch: true,
+        plate: 'HR 26 TH',
+        roundLights: true,
+        wheelF: -0.315, wheelR: 0.30, archScale: 1.18,
+        noseCurve: 0.018, tailCurve: 0.016,
+        grilleX: 0.26, grilleY0: 0.33, grilleY1: 0.51,
+        lowerX: 0.40, lowerY0: 0.17, lowerY1: 0.27,
+        headX0: 0.27, headX1: 0.445, headY0: 0.36, headY1: 0.49,
+        tailX0: 0.32, tailX1: 0.46, tailY0: 0.36, tailY1: 0.51,
+        fogLights: true, verticalSlats: 7,
+        hasCladding: true, hasSideSteps: true, hasSkidPlate: true, hasRearSpare: true, blackRoof: true,
+        mirrorZ: -0.14, handleZ: [0.11], doorSeamZ: [-0.14, 0.21],
+        hasAntenna: false, rearHatch: true,
         beltY: 0.58,
         stations: [
-          [-0.50, 0.425, 0.45, 0.42,  0.12,  0.27, 0.405, 0.014],
-          [-0.44, 0.465, 0.49, 0.45,  0.115, 0.30, 0.48,  0.026],
-          [-0.32, 0.495, 0.515, 0.468, 0.115, 0.33, 0.545, 0.030],
-          [-0.18, 0.48, 0.495, 0.458, 0.115, 0.34, 0.565, 0.022],
-          [ 0.06, 0.48, 0.495, 0.458, 0.115, 0.35, 0.575, 0.018],
-          [ 0.29, 0.505, 0.525, 0.47, 0.12,  0.36, 0.59,  0.020],
-          [ 0.41, 0.485, 0.50, 0.45,  0.13,  0.35, 0.55,  0.014],
-          [ 0.47, 0.45, 0.47, 0.43,   0.145, 0.32, 0.505, 0.010],
-          [ 0.50, 0.42, 0.44, 0.405,  0.155, 0.30, 0.48,  0.008],
+          [-0.50, 0.445, 0.465, 0.445, 0.18, 0.36, 0.54, 0.008],
+          [-0.45, 0.48, 0.505, 0.47, 0.175, 0.38, 0.57, 0.014],
+          [-0.31, 0.515, 0.535, 0.485, 0.175, 0.40, 0.58, 0.014],
+          [-0.14, 0.475, 0.49, 0.47, 0.175, 0.40, 0.585, 0.010],
+          [ 0.12, 0.475, 0.49, 0.47, 0.175, 0.40, 0.585, 0.010],
+          [ 0.30, 0.515, 0.535, 0.485, 0.175, 0.40, 0.588, 0.010],
+          [ 0.44, 0.48, 0.50, 0.47, 0.18, 0.39, 0.585, 0.008],
+          [ 0.49, 0.455, 0.475, 0.455, 0.19, 0.38, 0.575, 0.006],
+          [ 0.50, 0.445, 0.465, 0.445, 0.195, 0.38, 0.57, 0.006],
         ],
         gh: [
-          [-0.19, 0.425, 0.405, 0.555, 0.57],
-          [-0.02, 0.43, 0.365, 0.57, 0.975],
-          [ 0.15, 0.43, 0.365, 0.575, 0.97],
-          [ 0.38, 0.405, 0.36, 0.56, 0.59],
+          [-0.16, 0.445, 0.435, 0.575, 0.585],
+          [-0.06, 0.445, 0.425, 0.58, 0.975],
+          [ 0.28, 0.445, 0.425, 0.582, 0.98],
+          [ 0.44, 0.445, 0.425, 0.58, 0.97],
+          [ 0.475, 0.438, 0.42, 0.575, 0.60],
         ],
-        bPillarZ: 0.11, cPillarZ: 0.29,
+        bPillarZ: 0.16, cPillarZ: 0.34,
       };
-    // 5. Open-Top Sport Roadster / Targa (MX-5 / S2000 style)
-    case 'targa':
+    // 4. Toyota Innova Hycross — sleek long 3-row premium MPV/crossover
+    case 'innova-mpv':
       return {
-        plate: 'SL-20 MX',
+        plate: 'KA 01 IN',
         roundLights: false,
-        wheelF: -0.32, wheelR: 0.30, archScale: 1.13,
-        noseCurve: 0.06, tailCurve: 0.045,
-        grilleX: 0.27, grilleY0: 0.19, grilleY1: 0.34,
-        lowerX: 0.33, lowerY0: 0.14, lowerY1: 0.22,
-        headX0: 0.23, headX1: 0.45, headY0: 0.365, headY1: 0.45,
-        tailX0: 0.22, tailX1: 0.445, tailY0: 0.44, tailY1: 0.525,
-        fogLights: true, chromeSlat: false, targaBar: true,
-        mirrorZ: -0.10, handleZ: [0.10], doorSeamZ: [-0.11, 0.17],
-        hasAntenna: false, hasBumperChrome: false, rearHatch: false,
-        beltY: 0.58,
+        wheelF: -0.30, wheelR: 0.30, archScale: 1.12,
+        noseCurve: 0.056, tailCurve: 0.036,
+        grilleX: 0.31, grilleY0: 0.22, grilleY1: 0.43,
+        lowerX: 0.36, lowerY0: 0.14, lowerY1: 0.21,
+        headX0: 0.25, headX1: 0.46, headY0: 0.38, headY1: 0.455, headSweep: 0.020,
+        tailX0: 0.18, tailX1: 0.45, tailY0: 0.47, tailY1: 0.545, tailSweep: 0.010,
+        fogLights: true, horizontalSlats: 3, chromeSlat: true,
+        hasCladding: true, hasRoofRails: false, hasSkidPlate: true,
+        mirrorZ: -0.17, handleZ: [0.00, 0.22], doorSeamZ: [-0.17, 0.08, 0.29],
+        hasAntenna: true, rearHatch: true,
+        beltY: 0.575,
         stations: [
-          [-0.50, 0.42, 0.445, 0.415, 0.12,  0.27, 0.41,  0.015],
-          [-0.44, 0.465, 0.49, 0.45,  0.12,  0.30, 0.485, 0.026],
-          [-0.32, 0.495, 0.515, 0.465, 0.12, 0.34, 0.545, 0.028],
-          [-0.12, 0.48, 0.495, 0.46,  0.12,  0.35, 0.565, 0.022],
-          [ 0.12, 0.48, 0.495, 0.46,  0.12,  0.36, 0.585, 0.016],
-          [ 0.29, 0.50, 0.52, 0.47,   0.125, 0.37, 0.595, 0.018],
-          [ 0.41, 0.475, 0.495, 0.445, 0.135, 0.35, 0.555, 0.014],
-          [ 0.48, 0.45, 0.465, 0.425, 0.15,  0.33, 0.505, 0.010],
-          [ 0.50, 0.42, 0.44, 0.405,  0.16,  0.30, 0.48,  0.008],
+          [-0.50, 0.43, 0.455, 0.425, 0.145, 0.31, 0.465, 0.018],
+          [-0.44, 0.47, 0.495, 0.46, 0.14, 0.35, 0.535, 0.024],
+          [-0.31, 0.50, 0.52, 0.48, 0.14, 0.38, 0.575, 0.022],
+          [-0.17, 0.49, 0.508, 0.475, 0.14, 0.39, 0.585, 0.018],
+          [ 0.06, 0.49, 0.508, 0.475, 0.14, 0.39, 0.59, 0.015],
+          [ 0.29, 0.498, 0.515, 0.48, 0.14, 0.40, 0.598, 0.014],
+          [ 0.41, 0.485, 0.502, 0.465, 0.148, 0.39, 0.595, 0.012],
+          [ 0.475, 0.46, 0.478, 0.442, 0.16, 0.37, 0.575, 0.010],
+          [ 0.50, 0.435, 0.455, 0.425, 0.168, 0.35, 0.545, 0.008],
         ],
         gh: [
-          [-0.13, 0.425, 0.405, 0.555, 0.57],
-          [ 0.00, 0.425, 0.37, 0.57, 0.96],
-          [ 0.16, 0.425, 0.37, 0.585, 0.95],
-          [ 0.31, 0.405, 0.36, 0.58, 0.60],
+          [-0.22, 0.44, 0.418, 0.568, 0.58],
+          [-0.04, 0.445, 0.402, 0.58, 0.965],
+          [ 0.24, 0.445, 0.402, 0.585, 0.97],
+          [ 0.41, 0.435, 0.392, 0.585, 0.935],
+          [ 0.472, 0.42, 0.395, 0.57, 0.60],
         ],
-        bPillarZ: 0.14, cPillarZ: 0.26,
+        bPillarZ: 0.06, cPillarZ: 0.28,
       };
-    // 6. Executive Sport Coupe / Supercar (E39/M3/GT V10 crisp street silhouette)
-    case 'mid-v10':
-    case 'wedge-gt':
+    // 5. Mahindra Scorpio-N Z8L — bold 6-slat chrome vertical grille & tall commanding SUV
+    case 'scorpio-suv':
       return {
-        plate: shapeId === 'mid-v10' ? 'TP-10 GT' : 'OB-99 M3',
+        plate: 'UP 16 SN',
         roundLights: false,
-        wheelF: -0.31, wheelR: 0.295, archScale: 1.13,
-        noseCurve: 0.06, tailCurve: 0.044,
-        grilleX: 0.29, grilleY0: 0.16, grilleY1: 0.31,
-        lowerX: 0.36, lowerY0: 0.125, lowerY1: 0.21,
-        headX0: 0.24, headX1: 0.46, headY0: 0.34, headY1: 0.42,
-        tailX0: 0.22, tailX1: 0.46, tailY0: 0.43, tailY1: 0.515,
-        fogLights: true, chromeSlat: false, sideBlade: true, engineLouvers: true,
-        mirrorZ: -0.18, handleZ: [0.06], doorSeamZ: [-0.20, 0.14],
-        hasAntenna: false, hasBumperChrome: false, rearHatch: false,
-        beltY: 0.56,
+        wheelF: -0.30, wheelR: 0.295, archScale: 1.17,
+        noseCurve: 0.042, tailCurve: 0.028,
+        grilleX: 0.30, grilleY0: 0.34, grilleY1: 0.47,
+        lowerX: 0.38, lowerY0: 0.16, lowerY1: 0.26,
+        headX0: 0.26, headX1: 0.46, headY0: 0.37, headY1: 0.455, headSweep: 0.014,
+        tailX0: 0.33, tailX1: 0.46, tailY0: 0.44, tailY1: 0.60,
+        fogLights: true, verticalSlats: 6,
+        hasCladding: true, hasRoofRails: true, hasSideSteps: true, hasSkidPlate: true,
+        mirrorZ: -0.16, handleZ: [0.00, 0.22], doorSeamZ: [-0.16, 0.08, 0.30],
+        hasAntenna: true, rearHatch: true,
+        beltY: 0.60,
         stations: [
-          [-0.50, 0.43, 0.45, 0.42,   0.105, 0.24, 0.38,  0.014],
-          [-0.44, 0.47, 0.495, 0.455, 0.10,  0.28, 0.47,  0.024],
-          [-0.31, 0.505, 0.525, 0.475, 0.10, 0.32, 0.545, 0.026],
-          [-0.14, 0.485, 0.50, 0.465, 0.10,  0.33, 0.56,  0.018],
-          [ 0.10, 0.49, 0.505, 0.47,  0.10,  0.34, 0.57,  0.015],
-          [ 0.29, 0.515, 0.535, 0.48, 0.105, 0.35, 0.585, 0.016],
-          [ 0.41, 0.495, 0.51, 0.455, 0.12,  0.34, 0.54,  0.012],
-          [ 0.48, 0.455, 0.475, 0.43, 0.135, 0.31, 0.495, 0.008],
-          [ 0.50, 0.425, 0.445, 0.41, 0.145, 0.29, 0.47,  0.006],
+          [-0.50, 0.445, 0.47, 0.445, 0.16, 0.35, 0.515, 0.014],
+          [-0.44, 0.48, 0.505, 0.472, 0.155, 0.38, 0.565, 0.020],
+          [-0.30, 0.508, 0.528, 0.485, 0.155, 0.40, 0.59, 0.018],
+          [-0.16, 0.495, 0.512, 0.48, 0.155, 0.41, 0.60, 0.014],
+          [ 0.06, 0.495, 0.512, 0.48, 0.155, 0.41, 0.605, 0.012],
+          [ 0.29, 0.508, 0.525, 0.485, 0.155, 0.41, 0.608, 0.012],
+          [ 0.42, 0.488, 0.505, 0.472, 0.16, 0.40, 0.605, 0.010],
+          [ 0.48, 0.462, 0.48, 0.45, 0.17, 0.38, 0.585, 0.008],
+          [ 0.50, 0.44, 0.46, 0.435, 0.178, 0.36, 0.565, 0.006],
         ],
         gh: [
-          [-0.27, 0.415, 0.39, 0.54, 0.555],
-          [-0.08, 0.42, 0.355, 0.555, 0.98],
-          [ 0.11, 0.42, 0.35, 0.565, 0.965],
-          [ 0.31, 0.395, 0.345, 0.555, 0.585],
+          [-0.18, 0.448, 0.425, 0.585, 0.595],
+          [-0.04, 0.45, 0.412, 0.595, 0.965],
+          [ 0.25, 0.45, 0.412, 0.598, 0.975],
+          [ 0.42, 0.44, 0.405, 0.598, 0.95],
+          [ 0.472, 0.428, 0.405, 0.585, 0.615],
         ],
-        bPillarZ: 0.07, cPillarZ: 0.24,
+        bPillarZ: 0.065, cPillarZ: 0.29,
       };
-    // 7. Track / Longtail / Hypercar (crisp sculpted street-legal supercar look)
-    case 'track-aero':
-    case 'longtail':
-    case 'lemans-hyper':
+    // 6. Toyota Fortuner Legender — muscular highway king w/ split jaw grille & black contrast roof
+    case 'fortuner-suv':
+      return {
+        plate: 'HR 51 FT',
+        roundLights: false,
+        wheelF: -0.30, wheelR: 0.295, archScale: 1.17,
+        noseCurve: 0.052, tailCurve: 0.036,
+        grilleX: 0.24, grilleY0: 0.38, grilleY1: 0.465,
+        lowerX: 0.37, lowerY0: 0.165, lowerY1: 0.34,
+        headX0: 0.22, headX1: 0.465, headY0: 0.39, headY1: 0.46, headSweep: 0.022,
+        tailX0: 0.16, tailX1: 0.455, tailY0: 0.475, tailY1: 0.545, tailSweep: 0.012,
+        fogLights: true, splitLegenderGrille: true,
+        hasCladding: true, hasRoofRails: true, hasSideSteps: true, hasSkidPlate: true, blackRoof: true,
+        mirrorZ: -0.165, handleZ: [0.00, 0.22], doorSeamZ: [-0.165, 0.075, 0.29],
+        hasAntenna: true, rearHatch: true,
+        beltY: 0.60,
+        stations: [
+          [-0.50, 0.44, 0.465, 0.435, 0.165, 0.34, 0.495, 0.016],
+          [-0.44, 0.475, 0.502, 0.468, 0.16, 0.37, 0.555, 0.024],
+          [-0.30, 0.508, 0.53, 0.485, 0.16, 0.40, 0.59, 0.022],
+          [-0.16, 0.495, 0.512, 0.48, 0.16, 0.41, 0.60, 0.018],
+          [ 0.06, 0.495, 0.512, 0.48, 0.16, 0.41, 0.608, 0.014],
+          [ 0.29, 0.508, 0.528, 0.485, 0.16, 0.41, 0.612, 0.014],
+          [ 0.41, 0.49, 0.508, 0.47, 0.165, 0.40, 0.608, 0.012],
+          [ 0.475, 0.462, 0.482, 0.445, 0.175, 0.38, 0.585, 0.010],
+          [ 0.50, 0.438, 0.458, 0.428, 0.185, 0.36, 0.56, 0.008],
+        ],
+        gh: [
+          [-0.19, 0.448, 0.422, 0.585, 0.595],
+          [-0.03, 0.45, 0.405, 0.595, 0.965],
+          [ 0.24, 0.45, 0.405, 0.60, 0.97],
+          [ 0.40, 0.438, 0.395, 0.60, 0.935],
+          [ 0.47, 0.425, 0.40, 0.58, 0.615],
+        ],
+        bPillarZ: 0.065, cPillarZ: 0.285,
+      };
+    // 7. Toyota Land Cruiser 300 — massive flagship SUV with 4-bar horizontal chrome grille
+    case 'lc300-suv':
+      return {
+        plate: 'DL 08 LC',
+        roundLights: false,
+        wheelF: -0.30, wheelR: 0.295, archScale: 1.18,
+        noseCurve: 0.036, tailCurve: 0.028,
+        grilleX: 0.33, grilleY0: 0.30, grilleY1: 0.49,
+        lowerX: 0.38, lowerY0: 0.165, lowerY1: 0.26,
+        headX0: 0.28, headX1: 0.465, headY0: 0.40, headY1: 0.48, headSweep: 0.008,
+        tailX0: 0.18, tailX1: 0.46, tailY0: 0.48, tailY1: 0.565, tailSweep: 0.006,
+        fogLights: true, horizontalSlats: 4,
+        hasCladding: true, hasRoofRails: true, hasSideSteps: true, hasSkidPlate: true,
+        mirrorZ: -0.17, handleZ: [0.00, 0.23], doorSeamZ: [-0.17, 0.08, 0.31],
+        hasAntenna: true, rearHatch: true,
+        beltY: 0.60,
+        stations: [
+          [-0.50, 0.455, 0.475, 0.455, 0.165, 0.36, 0.535, 0.014],
+          [-0.44, 0.488, 0.51, 0.48, 0.16, 0.39, 0.575, 0.020],
+          [-0.30, 0.515, 0.535, 0.492, 0.16, 0.41, 0.598, 0.018],
+          [-0.16, 0.502, 0.52, 0.488, 0.16, 0.42, 0.605, 0.014],
+          [ 0.06, 0.502, 0.52, 0.488, 0.16, 0.42, 0.608, 0.012],
+          [ 0.29, 0.512, 0.53, 0.492, 0.16, 0.42, 0.612, 0.012],
+          [ 0.42, 0.495, 0.512, 0.48, 0.165, 0.41, 0.61, 0.010],
+          [ 0.48, 0.47, 0.488, 0.458, 0.175, 0.39, 0.592, 0.008],
+          [ 0.50, 0.45, 0.468, 0.445, 0.185, 0.37, 0.575, 0.006],
+        ],
+        gh: [
+          [-0.18, 0.455, 0.435, 0.59, 0.60],
+          [-0.04, 0.458, 0.422, 0.60, 0.97],
+          [ 0.26, 0.458, 0.422, 0.602, 0.975],
+          [ 0.43, 0.448, 0.415, 0.60, 0.955],
+          [ 0.48, 0.435, 0.415, 0.588, 0.62],
+        ],
+        bPillarZ: 0.07, cPillarZ: 0.30,
+      };
+    // 8. Land Rover Defender 110 — unmistakably boxy British icon w/ floating C-pillar, side box & rear spare
+    case 'defender-110':
+      return {
+        plate: 'MH 01 DF',
+        roundLights: true,
+        wheelF: -0.31, wheelR: 0.305, archScale: 1.18,
+        noseCurve: 0.022, tailCurve: 0.012,
+        grilleX: 0.29, grilleY0: 0.37, grilleY1: 0.465,
+        lowerX: 0.38, lowerY0: 0.18, lowerY1: 0.30,
+        headX0: 0.29, headX1: 0.46, headY0: 0.375, headY1: 0.48,
+        tailX0: 0.34, tailX1: 0.465, tailY0: 0.38, tailY1: 0.52,
+        fogLights: true, horizontalSlats: 2,
+        hasCladding: true, hasRoofRails: true, hasSideSteps: true, hasSkidPlate: true,
+        hasRearSpare: true, sideGearBox: true, defenderBoxPillars: true, blackRoof: true,
+        mirrorZ: -0.17, handleZ: [0.00, 0.22], doorSeamZ: [-0.17, 0.08, 0.30],
+        hasAntenna: true, rearHatch: true,
+        beltY: 0.59,
+        stations: [
+          [-0.50, 0.455, 0.478, 0.458, 0.175, 0.36, 0.545, 0.010],
+          [-0.45, 0.488, 0.512, 0.482, 0.17, 0.39, 0.578, 0.014],
+          [-0.31, 0.515, 0.535, 0.495, 0.17, 0.41, 0.59, 0.014],
+          [-0.17, 0.50, 0.518, 0.488, 0.17, 0.41, 0.595, 0.010],
+          [ 0.06, 0.50, 0.518, 0.488, 0.17, 0.41, 0.595, 0.010],
+          [ 0.30, 0.515, 0.535, 0.495, 0.17, 0.41, 0.595, 0.010],
+          [ 0.45, 0.495, 0.512, 0.485, 0.175, 0.40, 0.592, 0.008],
+          [ 0.49, 0.47, 0.488, 0.468, 0.185, 0.39, 0.585, 0.006],
+          [ 0.50, 0.458, 0.475, 0.458, 0.19, 0.38, 0.58, 0.006],
+        ],
+        gh: [
+          [-0.18, 0.458, 0.442, 0.582, 0.592],
+          [-0.08, 0.458, 0.432, 0.59, 0.975],
+          [ 0.30, 0.458, 0.432, 0.59, 0.98],
+          [ 0.46, 0.455, 0.43, 0.588, 0.97],
+          [ 0.485, 0.445, 0.425, 0.582, 0.61],
+        ],
+        bPillarZ: 0.075, cPillarZ: 0.31,
+      };
+    // 9. Mercedes-AMG G 63 — razor-boxy legend w/ Panamericana vertical slats, round halos & side exhausts
+    case 'g63-suv':
+      return {
+        plate: 'DL 1C G63',
+        roundLights: true,
+        wheelF: -0.305, wheelR: 0.295, archScale: 1.18,
+        noseCurve: 0.016, tailCurve: 0.012,
+        grilleX: 0.25, grilleY0: 0.34, grilleY1: 0.50,
+        lowerX: 0.41, lowerY0: 0.18, lowerY1: 0.29,
+        headX0: 0.28, headX1: 0.445, headY0: 0.35, headY1: 0.49,
+        tailX0: 0.26, tailX1: 0.45, tailY0: 0.26, tailY1: 0.325,
+        fogLights: true, verticalSlats: 11,
+        hasCladding: true, hasSideSteps: true, hasSkidPlate: true,
+        hasRearSpare: true, hardSpareCover: true, sideExhaust: true,
+        mirrorZ: -0.15, handleZ: [0.02, 0.24], doorSeamZ: [-0.15, 0.09, 0.32],
+        hasAntenna: false, rearHatch: true,
+        beltY: 0.585,
+        stations: [
+          [-0.50, 0.45, 0.472, 0.45, 0.175, 0.36, 0.545, 0.008],
+          [-0.45, 0.485, 0.508, 0.475, 0.17, 0.39, 0.578, 0.012],
+          [-0.30, 0.525, 0.545, 0.49, 0.17, 0.40, 0.585, 0.012],
+          [-0.15, 0.488, 0.505, 0.482, 0.17, 0.40, 0.588, 0.008],
+          [ 0.08, 0.488, 0.505, 0.482, 0.17, 0.40, 0.588, 0.008],
+          [ 0.29, 0.525, 0.545, 0.49, 0.17, 0.40, 0.588, 0.008],
+          [ 0.44, 0.488, 0.505, 0.478, 0.175, 0.39, 0.585, 0.006],
+          [ 0.49, 0.462, 0.48, 0.46, 0.185, 0.38, 0.578, 0.005],
+          [ 0.50, 0.45, 0.468, 0.45, 0.19, 0.37, 0.572, 0.005],
+        ],
+        gh: [
+          [-0.17, 0.45, 0.442, 0.578, 0.588],
+          [-0.09, 0.45, 0.435, 0.582, 0.975],
+          [ 0.31, 0.45, 0.435, 0.582, 0.98],
+          [ 0.46, 0.45, 0.432, 0.58, 0.972],
+          [ 0.485, 0.442, 0.428, 0.575, 0.60],
+        ],
+        bPillarZ: 0.08, cPillarZ: 0.31,
+      };
+    // 10. Lamborghini Urus Performante — aggressive low-slung super-SUV
+    case 'urus-suv':
     default:
       return {
-        plate: shapeId === 'track-aero' ? 'ZN-09 X' : shapeId === 'longtail' ? 'EC-16 LT' : 'QR-01 V12',
+        plate: 'MH 47 UR',
         roundLights: false,
-        wheelF: -0.31, wheelR: 0.29, archScale: 1.13,
-        noseCurve: 0.065, tailCurve: 0.046,
-        grilleX: 0.31, grilleY0: 0.14, grilleY1: 0.28,
-        lowerX: 0.38, lowerY0: 0.11, lowerY1: 0.19,
-        headX0: 0.25, headX1: 0.46, headY0: 0.32, headY1: 0.395,
-        tailX0: 0.22, tailX1: 0.46, tailY0: 0.40, tailY1: 0.485,
-        fogLights: false, chromeSlat: false, sideBlade: true, engineLouvers: true,
-        sharkFin: shapeId !== 'longtail',
-        roofScoop: shapeId === 'track-aero' || shapeId === 'lemans-hyper',
-        canards: shapeId === 'track-aero' || shapeId === 'lemans-hyper',
-        mirrorZ: -0.19, handleZ: [0.04], doorSeamZ: [-0.21, 0.12],
-        hasAntenna: false, hasBumperChrome: false, rearHatch: false,
-        beltY: 0.55,
+        wheelF: -0.30, wheelR: 0.295, archScale: 1.14,
+        noseCurve: 0.072, tailCurve: 0.048,
+        grilleX: 0.38, grilleY0: 0.15, grilleY1: 0.36,
+        lowerX: 0.42, lowerY0: 0.12, lowerY1: 0.22,
+        headX0: 0.25, headX1: 0.465, headY0: 0.37, headY1: 0.455, headSweep: 0.030,
+        tailX0: 0.17, tailX1: 0.465, tailY0: 0.48, tailY1: 0.555, tailSweep: 0.016,
+        fogLights: false, sideBlade: true, hasRoofRails: false, hasCladding: true,
+        mirrorZ: -0.175, handleZ: [0.00, 0.21], doorSeamZ: [-0.18, 0.08, 0.29],
+        hasAntenna: true, rearHatch: true,
+        beltY: 0.58,
         stations: [
-          [-0.50, 0.425, 0.445, 0.415, 0.095, 0.23, 0.36,  0.012],
-          [-0.44, 0.47, 0.495, 0.455,  0.095, 0.27, 0.465, 0.022],
-          [-0.31, 0.51, 0.53, 0.475,   0.095, 0.32, 0.54,  0.025],
-          [-0.14, 0.485, 0.50, 0.465,  0.095, 0.33, 0.555, 0.018],
-          [ 0.10, 0.49, 0.505, 0.468,  0.095, 0.34, 0.565, 0.015],
-          [ 0.28, 0.52, 0.54, 0.48,    0.10,  0.35, 0.575, 0.016],
-          [ 0.40, 0.495, 0.515, 0.45,  0.11,  0.33, 0.525, 0.012],
-          [ 0.475, 0.45, 0.47, 0.425,  0.125, 0.30, 0.465, 0.008],
-          [ 0.50, 0.42, 0.44, 0.405,   0.135, 0.28, 0.44,  0.006],
+          [-0.50, 0.435, 0.46, 0.425, 0.13, 0.29, 0.44, 0.018],
+          [-0.44, 0.475, 0.502, 0.462, 0.125, 0.33, 0.515, 0.028],
+          [-0.30, 0.515, 0.538, 0.485, 0.125, 0.37, 0.57, 0.028],
+          [-0.15, 0.495, 0.512, 0.478, 0.125, 0.38, 0.585, 0.020],
+          [ 0.07, 0.495, 0.512, 0.478, 0.125, 0.39, 0.595, 0.016],
+          [ 0.29, 0.522, 0.545, 0.49, 0.13, 0.40, 0.608, 0.018],
+          [ 0.41, 0.498, 0.518, 0.468, 0.14, 0.39, 0.59, 0.014],
+          [ 0.475, 0.46, 0.48, 0.442, 0.155, 0.36, 0.555, 0.010],
+          [ 0.50, 0.432, 0.452, 0.42, 0.165, 0.34, 0.525, 0.008],
         ],
         gh: [
-          [-0.27, 0.405, 0.385, 0.53, 0.545],
-          [-0.08, 0.41, 0.34, 0.55, 0.985],
-          [ 0.10, 0.41, 0.335, 0.56, 0.97],
-          [ 0.27, 0.385, 0.33, 0.55, 0.565],
+          [-0.22, 0.435, 0.41, 0.568, 0.58],
+          [-0.04, 0.44, 0.38, 0.58, 0.96],
+          [ 0.17, 0.44, 0.378, 0.59, 0.96],
+          [ 0.36, 0.425, 0.368, 0.585, 0.875],
+          [ 0.455, 0.41, 0.372, 0.565, 0.60],
         ],
-        bPillarZ: 0.06, cPillarZ: 0.22,
+        bPillarZ: 0.06, cPillarZ: 0.27,
       };
   }
 }
@@ -997,17 +1113,17 @@ function buildSpoiler(styleId, W, L, H, design, mats) {
 }
 
 function buildExhausts(exhaustStyle, W, L, H, tailCurve, mats, parent) {
-  const zAt = (px) => bumperBowZ(false, Math.min(1, Math.abs(px) / (W * 0.45)), L, tailCurve) + 0.01;
+  const zAt = (px) => bumperBowZ(false, Math.min(1, Math.abs(px) / (W * 0.45)), L, tailCurve) - 0.018;
   const y = Math.max(0.20, H * 0.165);
-  const pipe = (px, py, r = 0.045, rx = Math.PI / 2) => {
+  const pipe = (px, py, r = 0.042, rx = Math.PI / 2) => {
     const pz = zAt(px);
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.05, 0.11, 16), mats.alloy);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.04, 0.075, 16), mats.alloy);
     m.rotation.x = rx;
     m.position.set(px, py, pz);
     parent.add(m);
-    const bore = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.78, r * 0.78, 0.12, 14), mats.intake);
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.78, r * 0.78, 0.082, 14), mats.intake);
     bore.rotation.x = rx;
-    bore.position.set(px, py, pz + 0.005);
+    bore.position.set(px, py, pz + 0.004);
     parent.add(bore);
   };
   if (exhaustStyle === 'quad') {
@@ -1026,6 +1142,22 @@ function buildExhausts(exhaustStyle, W, L, H, tailCurve, mats, parent) {
     const mL = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 0.12, 14), mats.alloy);
     mL.rotation.x = 0.45; mL.position.set(-0.12, H * 0.54, L * 0.32); parent.add(mL);
     const mR = mL.clone(); mR.position.x = 0.12; parent.add(mR);
+  } else if (exhaustStyle === 'single') {
+    pipe(W * 0.27, y, 0.044);
+  } else if (exhaustStyle === 'side') {
+    // Mercedes-AMG G 63 signature twin side-exit chrome exhaust pipes
+    for (const sx of [-1, 1]) {
+      for (const dz of [-0.075, 0.075]) {
+        const ep = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.14, 14), mats.alloy);
+        ep.rotation.z = Math.PI / 2;
+        ep.position.set(sx * (W * 0.49), y + 0.015, L * 0.16 + dz);
+        parent.add(ep);
+        const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.15, 12), mats.intake);
+        bore.rotation.z = Math.PI / 2;
+        bore.position.set(sx * (W * 0.495), y + 0.015, L * 0.16 + dz);
+        parent.add(bore);
+      }
+    }
   } else {
     pipe(-W * 0.27, y, 0.050);
     pipe(W * 0.27, y, 0.050);
@@ -1110,6 +1242,15 @@ export function buildCarExterior(carOrId, rawCustom = null, env = null) {
     }),
     intake: new THREE.MeshStandardMaterial({ color: 0x0b0e12, roughness: 0.85, metalness: 0.08, side: THREE.DoubleSide }),
     trimBlack: new THREE.MeshStandardMaterial({ color: 0x15181f, roughness: 0.62, metalness: 0.14 }),
+    glossBlack: new THREE.MeshPhysicalMaterial({
+      color: 0x0e1117,
+      roughness: 0.16,
+      metalness: 0.35,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      envMap: env,
+      envMapIntensity: env ? 1.15 : 0.45,
+    }),
     darkMetal: new THREE.MeshStandardMaterial({ color: 0x1e232c, roughness: 0.42, metalness: 0.72, envMap: env }),
     alloy: new THREE.MeshStandardMaterial({ color: 0xd8e0ea, roughness: 0.20, metalness: 0.88, envMap: env, envMapIntensity: env ? 1.2 : 0.48 }),
     tyre: new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.92, metalness: 0.04 }),
@@ -1174,9 +1315,42 @@ export function buildCarExterior(carOrId, rawCustom = null, env = null) {
   cabinMeshes.push(greenhouse);
 
   if (!d.targaBar) {
-    const roofMesh = new THREE.Mesh(buildCrownedRoof(d.gh, L, W, H), mats.paint);
+    const roofMesh = new THREE.Mesh(buildCrownedRoof(d.gh, L, W, H), d.blackRoof ? mats.glossBlack : mats.paint);
     group.add(roofMesh);
     cabinMeshes.push(roofMesh);
+    // Clean front & rear roof header caps tying the left & right pillars seamlessly
+    const rF = d.gh[1];
+    const rB = d.gh[d.gh.length - 2];
+    const fHdr = new THREE.Mesh(new THREE.BoxGeometry(rF[2] * W * 2.02, 0.05, 0.09), d.blackRoof ? mats.glossBlack : mats.paint);
+    fHdr.position.set(0, rF[4] * H - 0.015, rF[0] * L - 0.01);
+    group.add(fHdr);
+    const bHdr = new THREE.Mesh(new THREE.BoxGeometry(rB[2] * W * 2.02, 0.05, 0.09), d.blackRoof ? mats.glossBlack : mats.paint);
+    bHdr.position.set(0, rB[4] * H - 0.015, rB[0] * L + 0.01);
+    group.add(bHdr);
+    cabinMeshes.push(fHdr, bHdr);
+  }
+
+  // Raised anodized SUV roof rails (Brezza, Scorpio-N, Fortuner, LC 300, Defender 110)
+  if (d.hasRoofRails) {
+    const rF = d.gh[1];
+    const rB = d.gh[d.gh.length - 2];
+    const z0 = rF[0] * L + 0.12;
+    const z1 = rB[0] * L - 0.12;
+    const rLen = Math.max(0.8, z1 - z0);
+    const ry = ((rF[4] + rB[4]) * 0.5) * H + 0.062;
+    const rx = rF[2] * W * 0.86;
+    for (const sx of [-1, 1]) {
+      const railBar = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.028, rLen), mats.alloy);
+      railBar.position.set(sx * rx, ry, (z0 + z1) * 0.5);
+      group.add(railBar);
+      cabinMeshes.push(railBar);
+      for (const fz of [z0 + 0.12, (z0 + z1) * 0.5, z1 - 0.12]) {
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.052, 0.095), mats.trimBlack);
+        foot.position.set(sx * rx, ry - 0.026, fz);
+        group.add(foot);
+        cabinMeshes.push(foot);
+      }
+    }
   }
 
   // Subtle roof shark-fin antenna
@@ -1208,22 +1382,22 @@ export function buildCarExterior(carOrId, rawCustom = null, env = null) {
   // 3. Properly raked painted A-pillars, sculpted C-pillars, black B-pillars, window rails, wheel wells, mirrors & handles
   const gh0 = d.gh[0], gh1 = d.gh[1], ghP = d.gh[d.gh.length - 2], ghL = d.gh[d.gh.length - 1];
   for (const sx of [-1, 1]) {
-    // Raked A-pillar connecting gh0[0] -> gh1[0] cleanly into the roof corner!
+    // Raked A-pillar connecting gh0[0] -> gh1[0] cleanly into the roof corner (zero protruding ears!)
     const aBot = new THREE.Vector3(sx * gh0[1] * W * 0.99, gh0[3] * H + 0.005, gh0[0] * L);
-    const aTop = new THREE.Vector3(sx * gh1[2] * W * 0.99, gh1[4] * H - 0.018, gh1[0] * L);
-    const aPil = makePillar(aBot, aTop, 0.052, 0.062, mats.paint);
+    const aTop = new THREE.Vector3(sx * gh1[2] * W * 0.99, gh1[4] * H - 0.024, gh1[0] * L);
+    const aPil = makePillar(aBot, aTop, 0.048, 0.056, d.blackRoof ? mats.glossBlack : mats.paint);
     group.add(aPil);
     cabinMeshes.push(aPil);
 
-    // Swept painted C-pillar sail panel tucked flush onto rear glass edge
+    // Swept C/D-pillar sail panel tucked flush onto rear glass edge
     const cBot = new THREE.Vector3(sx * ghL[1] * W * 0.985, ghL[3] * H + 0.005, ghL[0] * L - 0.01);
-    const cTop = new THREE.Vector3(sx * ghP[2] * W * 0.985, ghP[4] * H - 0.022, ghP[0] * L - 0.005);
-    const cPil = makePillar(cBot, cTop, 0.052, 0.095, mats.paint);
+    const cTop = new THREE.Vector3(sx * ghP[2] * W * 0.985, ghP[4] * H - 0.026, ghP[0] * L - 0.005);
+    const cPil = makePillar(cBot, cTop, 0.048, 0.085, d.blackRoof ? mats.glossBlack : mats.paint);
     group.add(cPil);
     cabinMeshes.push(cPil);
 
-    // Roofline painted rail connecting A-top to C-top
-    const rail = makePillar(aTop, cTop, 0.054, 0.056, d.targaBar ? mats.trimBlack : mats.paint);
+    // Roofline rail connecting A-top to C-top seamlessly
+    const rail = makePillar(aTop, cTop, 0.050, 0.052, (d.targaBar || d.blackRoof) ? mats.glossBlack : mats.paint);
     group.add(rail);
     cabinMeshes.push(rail);
 
@@ -1271,23 +1445,50 @@ export function buildCarExterior(carOrId, rawCustom = null, env = null) {
       group.add(well);
       cabinMeshes.push(well);
 
-      // Subtle painted fender arch lip
-      const lipGeo = new THREE.TorusGeometry(wheelR * (d.archScale * 0.99), 0.022 + kitAdd * 0.10, 8, 22, Math.PI);
+      // Subtle painted (or matte-black rugged SUV cladding) fender arch lip
+      const lipGeo = new THREE.TorusGeometry(wheelR * (d.archScale * 0.99), (d.hasCladding ? 0.036 : 0.022) + kitAdd * 0.10, 8, 22, Math.PI);
       lipGeo.rotateY(Math.PI / 2); // keeps Y>=0 (upper arch!), maps X -> -Z
-      const archLip = new THREE.Mesh(lipGeo, mats.paint);
+      const archLip = new THREE.Mesh(lipGeo, d.hasCladding ? mats.trimBlack : mats.paint);
       archLip.position.set(sx * (W * 0.494), wheelR, wz);
       group.add(archLip);
       cabinMeshes.push(archLip);
     }
 
-    // Clean matte-black lower rocker side skirt strip bridging front & rear arches straight
+    // Rugged SUV lower side cladding & optional aluminum running boards / side steps
     const skirtLen = Math.max(1.25, Math.abs(wheelRZ - wheelFZ) - wheelR * 2.02);
     const skirt = new THREE.Mesh(
-      new THREE.BoxGeometry(0.062 + kitAdd * 0.25, 0.068, skirtLen),
+      new THREE.BoxGeometry((d.hasCladding ? 0.072 : 0.062) + kitAdd * 0.25, d.hasCladding ? 0.115 : 0.068, skirtLen),
       custom.bodyKitId === 'stock' ? mats.trimBlack : mats.carbon
     );
-    skirt.position.set(sx * (W * 0.478), b.groundClear + 0.055, (wheelFZ + wheelRZ) * 0.5);
+    skirt.position.set(sx * (W * 0.478), b.groundClear + (d.hasCladding ? 0.078 : 0.055), (wheelFZ + wheelRZ) * 0.5);
     group.add(skirt);
+
+    if (d.hasSideSteps) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.032, skirtLen * 0.98), mats.trimBlack);
+      step.position.set(sx * (W * 0.505), b.groundClear + 0.038, (wheelFZ + wheelRZ) * 0.5);
+      group.add(step);
+      const stepTrim = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.022, skirtLen * 0.94), mats.alloy);
+      stepTrim.position.set(sx * (W * 0.556), b.groundClear + 0.044, (wheelFZ + wheelRZ) * 0.5);
+      group.add(stepTrim);
+    }
+
+    // Defender 110 iconic floating body-color C-pillar panel & side utility gear box
+    if (d.defenderBoxPillars) {
+      const panelH = Math.max(0.2, (ghP[4] - ghP[3]) * H - 0.055);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.026, panelH, L * 0.088), mats.paint);
+      panel.position.set(sx * (ghP[1] * W * 0.968), ((ghP[3] + ghP[4]) * 0.5) * H - 0.015, L * 0.305);
+      group.add(panel);
+      cabinMeshes.push(panel);
+    }
+    if (d.sideGearBox && sx > 0) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.095, H * 0.21, L * 0.11), mats.trimBlack);
+      box.position.set(sx * (ghP[1] * W * 1.02), ((ghP[3] + ghP[4]) * 0.52) * H, L * 0.375);
+      group.add(box);
+      const boxTrim = new THREE.Mesh(new THREE.BoxGeometry(0.014, H * 0.18, L * 0.088), mats.alloy);
+      boxTrim.position.set(sx * (ghP[1] * W * 1.068), ((ghP[3] + ghP[4]) * 0.52) * H, L * 0.375);
+      group.add(boxTrim);
+      cabinMeshes.push(box, boxTrim);
+    }
 
     // Side wing mirrors mounted neatly on front door corners
     const mSt = sampleStation(d.stations, d.mirrorZ);
@@ -1339,13 +1540,68 @@ export function buildCarExterior(carOrId, rawCustom = null, env = null) {
   );
   group.add(uGrille);
 
-  // Subtle horizontal chrome slat bar on street cars (zero brand badges)
-  if (d.chromeSlat) {
+  // Subtle horizontal chrome slat bar(s) (Baleno, Brezza, Innova Hycross, LC 300, Defender)
+  if (d.horizontalSlats) {
+    const n = d.horizontalSlats;
+    for (let i = 0; i < n; i++) {
+      const f = (i + 0.5) / n;
+      const y0 = (d.grilleY0 + (d.grilleY1 - d.grilleY0) * f - 0.012) * H;
+      const slat = new THREE.Mesh(
+        buildCurvedFasciaRibbon(-W * (d.grilleX - 0.012), W * (d.grilleX - 0.012), y0, y0 + 0.016 * H, 8, true, W, L, d.noseCurve, 0.024),
+        mats.alloy
+      );
+      group.add(slat);
+    }
+  } else if (d.chromeSlat) {
     const slat = new THREE.Mesh(
       buildCurvedFasciaRibbon(-W * (d.grilleX - 0.015), W * (d.grilleX - 0.015), (d.grilleY0 + 0.065) * H, (d.grilleY0 + 0.082) * H, 8, true, W, L, d.noseCurve, 0.022),
       mats.alloy
     );
     group.add(slat);
+  }
+
+  // Iconic vertical chrome slats (Thar 7-slat, Scorpio-N 6-slat, AMG G 63 Panamericana 11-slat)
+  if (d.verticalSlats) {
+    const n = d.verticalSlats;
+    const gx = W * (d.grilleX - 0.018);
+    const yMid = ((d.grilleY0 + d.grilleY1) * 0.5) * H;
+    const sH = (d.grilleY1 - d.grilleY0) * H * 0.92;
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 0 : -1 + (i / (n - 1)) * 2;
+      const sx = t * gx;
+      const sz = bumperBowZ(true, Math.abs(sx) / (W * 0.45), L, d.noseCurve) - 0.024;
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(n > 8 ? 0.016 : 0.026, sH, 0.022), n === 7 ? mats.trimBlack : mats.alloy);
+      slat.position.set(sx, yMid, sz);
+      group.add(slat);
+    }
+  }
+
+  // Fortuner Legender split dual-tier gloss-black jaw surround
+  if (d.splitLegenderGrille) {
+    const jaw = new THREE.Mesh(
+      buildCurvedFasciaRibbon(-W * 0.40, W * 0.40, 0.16 * H, 0.35 * H, 8, true, W, L, d.noseCurve, 0.020),
+      mats.trimBlack
+    );
+    group.add(jaw);
+    const brow = new THREE.Mesh(
+      buildCurvedFasciaRibbon(-W * 0.25, W * 0.25, 0.455 * H, 0.472 * H, 6, true, W, L, d.noseCurve, 0.024),
+      mats.alloy
+    );
+    group.add(brow);
+  }
+
+  // Brushed silver front & rear SUV skid plates
+  if (d.hasSkidPlate) {
+    const fSkid = new THREE.Mesh(
+      buildCurvedFasciaRibbon(-W * 0.24, W * 0.24, b.groundClear + 0.01, b.groundClear + 0.105, 6, true, W, L, d.noseCurve, 0.028),
+      mats.alloy
+    );
+    group.add(fSkid);
+    const rSkid = new THREE.Mesh(
+      buildCurvedFasciaRibbon(-W * 0.24, W * 0.24, b.groundClear + 0.015, b.groundClear + 0.105, 6, false, W, L, d.tailCurve, 0.026),
+      mats.alloy
+    );
+    group.add(rSkid);
   }
 
   // Lower black bumper air dam
@@ -1355,10 +1611,10 @@ export function buildCarExterior(carOrId, rawCustom = null, env = null) {
   );
   group.add(lGrille);
 
-  // Front crisp EU-style white license plate centered flush on bumper
+  // Front crisp Indian HSRP license plate centered flush on bumper
   const pY0 = Math.max(0.24, d.grilleY0 * H - 0.10);
   const fPlate = new THREE.Mesh(
-    buildCurvedFasciaRibbon(-0.23, 0.23, pY0, pY0 + 0.105, 4, true, W, L, d.noseCurve, 0.026, true),
+    buildCurvedFasciaRibbon(-0.24, 0.24, pY0, pY0 + 0.105, 4, true, W, L, d.noseCurve, 0.028, true),
     mats.plate
   );
   group.add(fPlate);
@@ -1370,25 +1626,51 @@ export function buildCarExterior(carOrId, rawCustom = null, env = null) {
   );
   group.add(splitter);
 
-  // Wrap-around projector headlights & flush foglight pods
+  // Wrap-around projector headlights OR iconic 3D circular halo LED pods (Thar, Defender 110, G 63)
   for (const sx of [-1, 1]) {
-    const hx0 = sx < 0 ? -W * d.headX1 : W * d.headX0;
-    const hx1 = sx < 0 ? -W * d.headX0 : W * d.headX1;
-    const hRibbon = new THREE.Mesh(
-      buildCurvedFasciaRibbon(hx0, hx1, d.headY0 * H, d.headY1 * H, 6, true, W, L, d.noseCurve, 0.012, sx < 0, d.headSweep || 0),
-      mats.head
-    );
-    group.add(hRibbon);
+    if (d.roundLights) {
+      const hx = sx * W * ((d.headX0 + d.headX1) * 0.5);
+      const hy = ((d.headY0 + d.headY1) * 0.5) * H;
+      const hr = Math.min(0.115, ((d.headY1 - d.headY0) * H) * 0.50);
+      const hz = bumperBowZ(true, Math.abs(hx) / (W * 0.45), L, d.noseCurve) - 0.018;
+      // Matte-black recessed bezel surround
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(hr * 1.18, hr * 1.24, 0.036, 22), mats.glossBlack);
+      bezel.rotation.x = Math.PI / 2;
+      bezel.position.set(hx, hy, hz + 0.004);
+      group.add(bezel);
+      // Bright outer LED angel-eye ring
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(hr * 0.90, 0.013, 8, 26), mats.drl);
+      halo.position.set(hx, hy, hz - 0.014);
+      group.add(halo);
+      // Inner glass projector lens
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(hr * 0.72, 20), mats.drl);
+      lens.rotation.y = Math.PI;
+      lens.position.set(hx, hy, hz - 0.015);
+      group.add(lens);
+      // Tiny round amber side turn blinker dot
+      const indF = new THREE.Mesh(new THREE.CircleGeometry(0.022, 12), sx < 0 ? mats.indLeft : mats.indRight);
+      indF.rotation.y = Math.PI;
+      indF.position.set(hx + sx * (hr * 1.28), hy - hr * 0.35, hz - 0.010);
+      group.add(indF);
+    } else {
+      const hx0 = sx < 0 ? -W * d.headX1 : W * d.headX0;
+      const hx1 = sx < 0 ? -W * d.headX0 : W * d.headX1;
+      const hRibbon = new THREE.Mesh(
+        buildCurvedFasciaRibbon(hx0, hx1, d.headY0 * H, d.headY1 * H, 6, true, W, L, d.noseCurve, 0.012, sx < 0, d.headSweep || 0),
+        mats.head
+      );
+      group.add(hRibbon);
 
-    // Subtle amber corner turn indicator on outer edge of headlight
-    const ix0 = sx < 0 ? -W * d.headX1 : W * (d.headX1 - 0.036);
-    const ix1 = sx < 0 ? -W * (d.headX1 - 0.036) : W * d.headX1;
-    const sw = d.headSweep || 0;
-    const indF = new THREE.Mesh(
-      buildCurvedFasciaRibbon(ix0, ix1, d.headY0 * H + sw, (d.headY0 + 0.022) * H + sw, 2, true, W, L, d.noseCurve, 0.015),
-      sx < 0 ? mats.indLeft : mats.indRight
-    );
-    group.add(indF);
+      // Subtle amber corner turn indicator on outer edge of headlight
+      const ix0 = sx < 0 ? -W * d.headX1 : W * (d.headX1 - 0.036);
+      const ix1 = sx < 0 ? -W * (d.headX1 - 0.036) : W * d.headX1;
+      const sw = d.headSweep || 0;
+      const indF = new THREE.Mesh(
+        buildCurvedFasciaRibbon(ix0, ix1, d.headY0 * H + sw, (d.headY0 + 0.022) * H + sw, 2, true, W, L, d.noseCurve, 0.015),
+        sx < 0 ? mats.indLeft : mats.indRight
+      );
+      group.add(indF);
+    }
 
     if (d.fogLights) {
       const fx = sx * W * 0.37;
@@ -1451,13 +1733,30 @@ export function buildCarExterior(carOrId, rawCustom = null, env = null) {
     group.add(indR);
   }
 
-  // Rear crisp EU-style white license plate
-  const rpY0 = Math.max(0.36, d.tailY0 * H - 0.14);
-  const rPlate = new THREE.Mesh(
-    buildCurvedFasciaRibbon(-0.23, 0.23, rpY0, rpY0 + 0.105, 4, false, W, L, d.tailCurve, 0.024, false),
-    mats.plate
-  );
-  group.add(rPlate);
+  // Rear spare tyre (Thar, Defender 110, G 63) — note: dynamic IND plate is rendered by vehicle.js (no duplicate!)
+  if (d.hasRearSpare) {
+    const spareR = Math.min(wheelR * 0.96, 0.40);
+    const spareZ = bumperBowZ(false, 0, L, d.tailCurve) + 0.14;
+    const spareY = H * 0.56;
+    const spareGroup = new THREE.Group();
+    spareGroup.position.set(0, spareY, spareZ);
+    if (d.hardSpareCover) {
+      // Mercedes-AMG G 63 glossy black hard spare cover with chrome bezel ring
+      const cov = new THREE.Mesh(new THREE.CylinderGeometry(spareR, spareR, 0.24, 24), mats.glossBlack);
+      cov.rotation.x = Math.PI / 2;
+      spareGroup.add(cov);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(spareR * 0.99, 0.024, 10, 28), mats.alloy);
+      ring.position.z = 0.09;
+      spareGroup.add(ring);
+    } else {
+      // Exposed rugged alloy spare wheel (Thar 4x4 & Defender 110)
+      const sw = buildWheelMesh(spareR, 0.24, custom.wheelId, mats, b.caliperHex, false);
+      sw.rotation.y = -Math.PI / 2;
+      spareGroup.add(sw);
+    }
+    group.add(spareGroup);
+    cabinMeshes.push(spareGroup);
+  }
 
   // Dark lower rear diffuser valance conformed to the curved tail
   const diff = new THREE.Mesh(
@@ -1565,6 +1864,8 @@ export function buildCarExterior(carOrId, rawCustom = null, env = null) {
       bodyLength: L,
       bodyWidth: W,
       bodyHeight: H,
+      hasRearSpare: Boolean(d.hasRearSpare),
+      tailCurve: Number(d.tailCurve) || 0,
     },
   };
 }

@@ -60,18 +60,25 @@ function drawPlateCanvas(canvas, text) {
   const g = canvas.getContext('2d');
   const w = canvas.width;
   const h = canvas.height;
-  g.fillStyle = '#f2f5f9';
+  g.fillStyle = '#f4f6f9';
   g.fillRect(0, 0, w, h);
-  g.fillStyle = '#0e52a8';
-  g.fillRect(0, 0, 26, h);
-  g.strokeStyle = '#141923';
-  g.lineWidth = 6;
-  g.strokeRect(3, 3, w - 6, h - 6);
-  g.fillStyle = '#0e131b';
-  g.font = '900 38px "Oxanium", system-ui, Arial, sans-serif';
+  g.fillStyle = '#0c4aa6';
+  g.fillRect(4, 4, 30, h - 8);
+  g.fillStyle = '#f5d042';
+  g.fillRect(13, 12, 12, 4);
+  g.fillStyle = '#ffffff';
+  g.font = '800 13px system-ui, Arial, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(String(text || 'VOLT 01').slice(0, 8), w / 2 + 12, h / 2 + 2);
+  g.fillText('IND', 19, 44);
+  g.strokeStyle = '#141923';
+  g.lineWidth = 5;
+  g.strokeRect(2.5, 2.5, w - 5, h - 5);
+  g.fillStyle = '#0e131b';
+  g.font = '900 32px "Oxanium", system-ui, Arial, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(text || 'HR 26 VR').slice(0, 10), w / 2 + 15, h / 2 + 2);
 }
 
 // Backward-compatible SPECS export mapped from the 10-car catalog.
@@ -295,7 +302,7 @@ export class Vehicle {
 
   applyPlate(text) {
     if (!this.plateCanvas || !this.plateTex) return;
-    drawPlateCanvas(this.plateCanvas, text || 'VOLT 01');
+    drawPlateCanvas(this.plateCanvas, text || 'HR 26 VR');
     this.plateTex.needsUpdate = true;
   }
 
@@ -375,7 +382,15 @@ export class Vehicle {
       this.underglow.scale.set(carW / 2.0, carL / 4.6, 1);
     }
     if (this.plateMesh) {
-      this.plateMesh.position.set(0, carH * 0.36, carL * 0.502);
+      const hasSpare = Boolean(this.refs?.hasRearSpare);
+      const bow = Number(this.refs?.tailCurve) || 0.036;
+      if (hasSpare) {
+        this.plateMesh.position.set(-carW * 0.28, carH * 0.34, carL * 0.505 + 0.025);
+        this.plateMesh.scale.setScalar(0.76);
+      } else {
+        this.plateMesh.position.set(0, carH * 0.35, carL * 0.505 + bow + 0.014);
+        this.plateMesh.scale.setScalar(1.0);
+      }
     }
     this.spot.position.set(0, carH * 0.5, -carL * 0.45);
     if (this.beamL && this.beamR) {

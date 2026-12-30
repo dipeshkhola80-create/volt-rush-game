@@ -38,6 +38,11 @@ const VOLT_MARK_SVG = `<svg class="vm-bolt" viewBox="0 0 28 32" aria-hidden="tru
 
 const SOUND_ICON_ON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 10v4h4l5 5V5L7 10H3zm13.5 2a4.5 4.5 0 0 0-2.5-4.03v8.05A4.48 4.48 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z"/></svg>`;
 const SOUND_ICON_OFF = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.5 12a4.5 4.5 0 0 0-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zM19 12a7 7 0 0 1-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12a9 9 0 0 0-7-8.77v2.06A7 7 0 0 1 19 12zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25A6.97 6.97 0 0 1 14 18.7v2.06a8.98 8.98 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>`;
+const PLAY_ICON_SVG = `<svg class="vm-play-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4.5v15l12.5-7.5z"/></svg>`;
+const BADGE_ICON_SVG = `<svg class="vm-q-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9z"/></svg>`;
+const SHOP_ICON_SVG = `<svg class="vm-q-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 8h12l-1 12H7L6 8zm3 0V6a3 3 0 0 1 6 0v2"/></svg>`;
+const UPG_ICON_SVG = `<svg class="vm-q-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>`;
+const LOCK_ICON_SVG = `<svg class="vr-lock-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
 
 export class LevelMenu {
   constructor(game, store = null) {
@@ -76,37 +81,45 @@ export class LevelMenu {
         </div>
         <div class="vm-top-rail" aria-hidden="true"></div>
         <div class="vm-stats-bar">
-          <span class="vm-vc" id="vm-vc">0 VC</span>
+          <span class="vm-vc" id="vm-vc" title="Volt Credits">0 VC</span>
           <span class="vm-sep" aria-hidden="true"></span>
-          <div class="vm-prog">
+          <div class="vm-prog" title="Career progression & unlocked level">
+            <span class="vm-stat-k">LVL</span>
             <span class="vm-lvl" id="vm-lvl">1/10</span>
             <span class="vm-prog-track"><i class="vm-prog-fill" id="vm-prog-fill"></i></span>
           </div>
           <span class="vm-sep vm-sep-user" aria-hidden="true"></span>
-          <span class="vm-player" id="vm-player">VOLT PULSE S</span>
+          <span class="vm-player" id="vm-player" title="Active vehicle">BALENO ALPHA</span>
         </div>
       </header>
 
       <nav class="vm-nav" aria-label="Main Menu">
         <button type="button" class="vm-item vm-item-play active" data-action="play">
           <span class="vm-item-fx" aria-hidden="true"><i class="vm-shard sh1"></i><i class="vm-shard sh2"></i><i class="vm-shard sh3"></i></span>
-          <span class="vm-item-label">FREE RIDE</span>
-          <span class="vm-play-sub">HIGHWAY · START DRIVING</span>
+          <span class="vm-play-row">
+            <span class="vm-item-label">FREE RIDE</span>
+            ${PLAY_ICON_SVG}
+          </span>
+          <span class="vm-play-sub">OPEN ROAD · INSTANT DRIVE</span>
         </button>
         <button type="button" class="vm-item" data-action="career" aria-expanded="false" aria-controls="vm-career-drawer">
           <span class="vm-item-fx" aria-hidden="true"><i class="vm-shard sh1"></i><i class="vm-shard sh2"></i><i class="vm-shard sh3"></i></span>
+          <span class="vm-item-idx" aria-hidden="true">01</span>
           <span class="vm-item-label">CAREER</span>
         </button>
         <button type="button" class="vm-item" data-action="garage">
           <span class="vm-item-fx" aria-hidden="true"><i class="vm-shard sh1"></i><i class="vm-shard sh2"></i><i class="vm-shard sh3"></i></span>
+          <span class="vm-item-idx" aria-hidden="true">02</span>
           <span class="vm-item-label">GARAGE</span>
         </button>
         ${isPlaygamaBuild() ? '' : `<button type="button" class="vm-item" data-action="multiplayer">
           <span class="vm-item-fx" aria-hidden="true"><i class="vm-shard sh1"></i><i class="vm-shard sh2"></i><i class="vm-shard sh3"></i></span>
+          <span class="vm-item-idx" aria-hidden="true">03</span>
           <span class="vm-item-label">MULTIPLAYER</span>
         </button>`}
         <button type="button" class="vm-item" data-action="settings">
           <span class="vm-item-fx" aria-hidden="true"><i class="vm-shard sh1"></i><i class="vm-shard sh2"></i><i class="vm-shard sh3"></i></span>
+          <span class="vm-item-idx" aria-hidden="true">${isPlaygamaBuild() ? '03' : '04'}</span>
           <span class="vm-item-label">SETTINGS</span>
         </button>
       </nav>
@@ -167,9 +180,9 @@ export class LevelMenu {
           <span class="vm-tagline">FEEL THE POWER. OWN THE ROAD.</span>
         </div>
         <div class="vm-quick">
-          <button type="button" class="vm-qbtn" id="vm-badges-btn">BADGES</button>
-          <button type="button" class="vm-qbtn" data-gar="shop">SHOP</button>
-          <button type="button" class="vm-qbtn" data-gar="upgrades">UPGRADES</button>
+          <button type="button" class="vm-qbtn" id="vm-badges-btn">${BADGE_ICON_SVG}<span>BADGES</span></button>
+          <button type="button" class="vm-qbtn" data-gar="shop">${SHOP_ICON_SVG}<span>SHOP</span></button>
+          <button type="button" class="vm-qbtn" data-gar="upgrades">${UPG_ICON_SVG}<span>UPGRADES</span></button>
           <button type="button" class="vm-qbtn vm-sound-btn" id="vm-sound-btn" aria-label="Toggle sound">
             <span class="vm-sound-ico">${SOUND_ICON_ON}</span>
             <span class="vm-sound-txt">SOUND: ON</span>
@@ -505,7 +518,7 @@ export class LevelMenu {
       const b = el(
         'button',
         cls,
-        `<b>${String(i + 1).padStart(2, '0')}</b><span>${status}${l.name}</span><small>${open ? l.goal : 'LOCKED · COMPLETE PREVIOUS'}</small>`
+        `<b>${open ? String(i + 1).padStart(2, '0') : LOCK_ICON_SVG}</b><span>${status}${l.name}</span><small>${open ? l.goal : 'LOCKED · COMPLETE PREVIOUS'}</small>`
       );
       b.type = 'button';
       b.disabled = !open;

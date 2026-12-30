@@ -74,7 +74,7 @@ function makeNameSprite(name, colorHex) {
 
 function appearanceKey(p) {
   return [
-    p.carId || 'volt-pulse-s',
+    p.carId || 'maruti-baleno',
     p.paintId || '',
     p.finishId || '',
     p.wheelId || '',
@@ -86,7 +86,7 @@ function appearanceKey(p) {
 }
 
 function makeOpponentMesh(player, env) {
-  const car = getCarById(player.carId || 'volt-pulse-s');
+  const car = getCarById(player.carId || 'maruti-baleno');
   const paintId = player.paintId || nearestPaintId(player.color ?? 0x00b8ff);
   const custom = {
     paintId,

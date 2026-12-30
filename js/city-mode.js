@@ -666,41 +666,52 @@ export class CityMode {
     const toPx = v => ((v + range) / (range * 2)) * S;
     const toSz = d => (d / (range * 2)) * S;
 
-    g.fillStyle = 'rgba(11, 16, 26, 0.88)';
+    g.fillStyle = '#070c16';
     g.fillRect(0, 0, S, S);
 
     for (const bx of [-60, 0, 60]) {
       for (const bz of [-60, 0, 60]) {
-        if (bx === 0 && bz === 0) g.fillStyle = 'rgba(31, 86, 52, 0.9)';
-        else if (bx === 60 && bz === -60) g.fillStyle = 'rgba(43, 52, 70, 0.9)';
-        else g.fillStyle = 'rgba(25, 34, 50, 0.85)';
+        if (bx === 0 && bz === 0) g.fillStyle = 'rgba(20, 88, 62, 0.9)';
+        else if (bx === 60 && bz === -60) g.fillStyle = 'rgba(34, 48, 72, 0.92)';
+        else g.fillStyle = 'rgba(18, 28, 46, 0.9)';
         g.fillRect(toPx(bx - 22.5), toPx(bz - 22.5), toSz(45), toSz(45));
       }
     }
 
     // Roads
-    g.fillStyle = '#47556d';
+    g.fillStyle = '#334663';
     for (const r of CITY_ROADS) {
       g.fillRect(toPx(r - CITY_ROAD_W / 2), toPx(-108), toSz(CITY_ROAD_W), toSz(216));
       g.fillRect(toPx(-108), toPx(r - CITY_ROAD_W / 2), toSz(216), toSz(CITY_ROAD_W));
     }
+    // Subtle center lane sheen
+    g.strokeStyle = 'rgba(125, 211, 252, 0.16)';
+    g.lineWidth = 0.8;
+    for (const r of CITY_ROADS) {
+      g.beginPath(); g.moveTo(toPx(r), toPx(-108)); g.lineTo(toPx(r), toPx(108)); g.stroke();
+      g.beginPath(); g.moveTo(toPx(-108), toPx(r)); g.lineTo(toPx(108), toPx(r)); g.stroke();
+    }
 
     // Buildings & fountain
-    g.fillStyle = '#0f1622';
+    g.fillStyle = '#0d1526';
     for (const s of CITY_STRUCTURES) {
       if (s.kind === 'fountain') {
-        g.fillStyle = '#2fa3e3';
+        g.fillStyle = 'rgba(0, 229, 255, 0.25)';
         g.beginPath();
-        g.arc(toPx(s.x), toPx(s.z), toSz(4.2), 0, Math.PI * 2);
+        g.arc(toPx(s.x), toPx(s.z), toSz(6.2), 0, Math.PI * 2);
         g.fill();
-        g.fillStyle = '#0f1622';
+        g.fillStyle = '#22d3ee';
+        g.beginPath();
+        g.arc(toPx(s.x), toPx(s.z), toSz(4.1), 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#0d1526';
         continue;
       }
       g.fillRect(toPx(s.x - s.hw), toPx(s.z - s.hd), toSz(s.hw * 2), toSz(s.hd * 2));
     }
 
     // Moving traffic cars
-    g.fillStyle = '#cbd5e1';
+    g.fillStyle = '#94a3b8';
     for (const tc of this.traffic) {
       g.fillRect(toPx(tc.x) - 1.8, toPx(tc.z) - 1.8, 3.6, 3.6);
     }
@@ -714,41 +725,49 @@ export class CityMode {
     if (target) {
       const gx = toPx(target.x);
       const gz = toPx(target.z);
-      g.strokeStyle = 'rgba(255, 210, 58, 0.72)';
-      g.lineWidth = 1.4;
-      g.setLineDash([3, 3]);
+      g.strokeStyle = 'rgba(255, 210, 87, 0.8)';
+      g.lineWidth = 1.6;
+      g.setLineDash([4, 3]);
       g.beginPath();
       g.moveTo(px, pz);
       g.lineTo(gx, gz);
       g.stroke();
       g.setLineDash([]);
 
+      g.fillStyle = 'rgba(0, 229, 255, 0.26)';
+      g.beginPath();
+      g.arc(gx, gz, 8, 0, Math.PI * 2);
+      g.fill();
       g.fillStyle = '#00f0ff';
       g.beginPath();
-      g.arc(gx, gz, 4.6, 0, Math.PI * 2);
+      g.arc(gx, gz, 4.4, 0, Math.PI * 2);
       g.fill();
       g.strokeStyle = '#ffffff';
-      g.lineWidth = 1.3;
+      g.lineWidth = 1.4;
       g.stroke();
     }
 
-    // Player heading chevron
+    // Player heading chevron with soft cyan halo
     const fwdX = -Math.sin(this.yaw);
     const fwdZ = -Math.cos(this.yaw);
     const ang = Math.atan2(fwdZ, fwdX);
     g.save();
     g.translate(px, pz);
+    g.fillStyle = 'rgba(0, 229, 255, 0.22)';
+    g.beginPath();
+    g.arc(0, 0, 8.5, 0, Math.PI * 2);
+    g.fill();
     g.rotate(ang);
     g.fillStyle = '#ffffff';
     g.beginPath();
-    g.moveTo(6.2, 0);
-    g.lineTo(-4.2, -3.8);
+    g.moveTo(6.8, 0);
+    g.lineTo(-4.4, -4.1);
     g.lineTo(-2.2, 0);
-    g.lineTo(-4.2, 3.8);
+    g.lineTo(-4.4, 4.1);
     g.closePath();
     g.fill();
     g.strokeStyle = '#00e5ff';
-    g.lineWidth = 1.1;
+    g.lineWidth = 1.25;
     g.stroke();
     g.restore();
   }

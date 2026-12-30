@@ -13,6 +13,7 @@
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./ui-polish.css" />
   <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" async></script>
 </head>
 <body>
@@ -62,6 +63,7 @@
     <!-- Clean minimal speedometer + thin nitro bar (bottom-right) -->
     <div id="low-fuel-warn" aria-live="polite" hidden>LOW FUEL</div>
     <div id="fuel-row" aria-label="Fuel level">
+      <svg class="fuel-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 20V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14M2 20h14M7 8h4v4H7zM14 9h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2 1.5 1.5 0 0 0 1.5-1.5V9.5L19 7"/></svg>
       <span id="fuel-label">FUEL</span>
       <div id="fuel-track"><i id="fuel-fill"></i></div>
       <b id="fuel-pct">100%</b>
@@ -112,7 +114,7 @@
     </div>
   </div>
 
-  <div id="hint">W/↑ Gas · S/↓ Brake · A/D Steer · Shift Nitro · Space Drift</div>
+  <div id="hint"><kbd>W</kbd>/<kbd>↑</kbd> Gas · <kbd>S</kbd>/<kbd>↓</kbd> Brake · <kbd>A</kbd>/<kbd>D</kbd> Steer · <kbd>Shift</kbd> Nitro · <kbd>Space</kbd> Drift</div>
   <div id="warn">⚠ WRONG WAY</div>
   <div id="revive-shield" aria-live="polite" hidden>PROTECTED · 2.0s</div>
   <div id="crash">CRASH!</div>
@@ -170,7 +172,7 @@
           <button type="button" id="pause-confirm-ok" class="pause-confirm-btn confirm">CONFIRM</button>
         </div>
       </div>
-      <small>Press P to resume · 3D Cars: Collect Cars (CC BY 4.0)</small>
+      <small>Press P to resume · Custom 3D Indian Vehicles</small>
     </div>
   </div>
   <div id="mode-loading" class="mode-loading" role="status" aria-live="polite" hidden>

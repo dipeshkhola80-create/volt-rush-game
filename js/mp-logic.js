@@ -79,7 +79,7 @@ export function sanitizeToken(raw, fallback = '', maxLen = 24) {
 
 export function clampAppearance(raw) {
   return {
-    carId: sanitizeToken(raw?.carId, 'volt-pulse-s', 24),
+    carId: sanitizeToken(raw?.carId, 'maruti-baleno', 24),
     paintId: sanitizeToken(raw?.paintId, 'volt-cyan', 24),
     finishId: sanitizeToken(raw?.finishId, 'metallic', 20),
     wheelId: sanitizeToken(raw?.wheelId, 'sport-5', 20),

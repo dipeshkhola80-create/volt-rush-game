@@ -6,13 +6,13 @@ import { getCarById } from './catalog.js';
 import { Vehicle } from './vehicle.js';
 
 const PRESETS = {
-  menu: { yaw: -0.60, pitch: 0.11, dist: 6.1, target: [1.05, 0.64, -0.7], fov: 39, interior: false },
-  menuPortrait: { yaw: -0.44, pitch: 0.15, dist: 10.6, target: [0.0, -0.1, 0.0], fov: 46, interior: false },
-  hero: { yaw: 0.58, pitch: 0.24, dist: 6.4, target: [0, 0.72, 0.0], fov: 44, interior: false },
-  front: { yaw: 0.0, pitch: 0.14, dist: 5.7, target: [0, 0.65, -0.35], fov: 42, interior: false },
-  side: { yaw: Math.PI / 2, pitch: 0.12, dist: 6.8, target: [0, 0.66, 0.0], fov: 40, interior: false },
-  rear: { yaw: Math.PI - 0.18, pitch: 0.18, dist: 5.8, target: [0, 0.68, 0.35], fov: 42, interior: false },
-  interior: { yaw: 0, pitch: 0, dist: 1, target: [0, 0.9, -1], fov: 68, interior: true },
+  menu: { yaw: -0.60, pitch: 0.12, dist: 6.4, target: [1.05, 0.72, -0.7], fov: 40, interior: false },
+  menuPortrait: { yaw: -0.44, pitch: 0.15, dist: 10.9, target: [0.0, 0.0, 0.0], fov: 46, interior: false },
+  hero: { yaw: 0.58, pitch: 0.22, dist: 7.3, target: [0, 0.80, 0.0], fov: 44, interior: false },
+  front: { yaw: 0.0, pitch: 0.13, dist: 6.2, target: [0, 0.78, -0.35], fov: 43, interior: false },
+  side: { yaw: Math.PI / 2, pitch: 0.11, dist: 7.3, target: [0, 0.78, 0.0], fov: 41, interior: false },
+  rear: { yaw: Math.PI - 0.18, pitch: 0.16, dist: 6.4, target: [0, 0.82, 0.35], fov: 43, interior: false },
+  interior: { yaw: 0, pitch: 0, dist: 1, target: [0, 1.0, -1], fov: 68, interior: true },
 };
 
 function makeFloorTexture() {
@@ -230,7 +230,7 @@ export class GarageShowroom {
     });
 
     // Live showroom car
-    this.car = getCarById('volt-pulse-s');
+    this.car = getCarById('maruti-baleno');
     this.vehicle = new Vehicle(this.car, env);
     this.turntable.add(this.vehicle.root);
 
@@ -279,6 +279,11 @@ export class GarageShowroom {
     this.vehicle.cockpit.group.visible = this.inInterior;
     this.vehicle.setCockpitView(this.inInterior);
     this.vehicle.spot.intensity = 0;
+    if (this.mode === 'garage' && !this.inInterior) {
+      const p = PRESETS[this.preset] || PRESETS.hero;
+      this.yaw = p.yaw;
+      this.targetYaw = p.yaw;
+    }
   }
 
   applyCustomization(custom) {

@@ -59,13 +59,15 @@ export class GarageUI {
           <button type="button" class="gar-drive-btn" id="gar-drive">DRIVE NOW</button>
         </div>
       </div>
-      <div class="gar-hero-info" id="gar-hero-info"></div>
-      <div class="gar-cam-bar" role="group" aria-label="Showroom Camera Angles">
-        <button type="button" class="gar-cam" data-cam="hero">3/4</button>
-        <button type="button" class="gar-cam" data-cam="front">FRONT</button>
-        <button type="button" class="gar-cam" data-cam="side">SIDE</button>
-        <button type="button" class="gar-cam" data-cam="rear">REAR</button>
-        <button type="button" class="gar-cam" data-cam="interior">INTERIOR</button>
+      <div class="gar-middle">
+        <div class="gar-hero-info" id="gar-hero-info"></div>
+        <div class="gar-cam-bar" role="group" aria-label="Showroom Camera Angles">
+          <button type="button" class="gar-cam" data-cam="hero">3/4</button>
+          <button type="button" class="gar-cam" data-cam="front">FRONT</button>
+          <button type="button" class="gar-cam" data-cam="side">SIDE</button>
+          <button type="button" class="gar-cam" data-cam="rear">REAR</button>
+          <button type="button" class="gar-cam" data-cam="interior">INTERIOR</button>
+        </div>
       </div>
       <div class="gar-toast" id="gar-toast"></div>
       <div class="gar-dock" id="gar-dock"></div>
@@ -413,7 +415,7 @@ export class GarageUI {
 
     const plateBar = `<div class="gar-plate-bar">
       <label for="gar-plate-in">PLATE</label>
-      <input id="gar-plate-in" type="text" maxlength="8" value="${(custom.plateText || 'VOLT 01').replace(/"/g, '&quot;')}" placeholder="VOLT 01" />
+      <input id="gar-plate-in" type="text" maxlength="10" value="${(custom.plateText || 'HR 26 VR').replace(/"/g, '&quot;')}" placeholder="HR 26 VR" />
       <button type="button" id="gar-plate-save">APPLY</button>
     </div>`;
 

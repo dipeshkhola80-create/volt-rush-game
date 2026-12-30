@@ -284,7 +284,7 @@ export class Cockpit {
     this.wipersOn = false;
     this.blinkClock = 0;
 
-    this.car = getCarById(car?.id || 'volt-pulse-s');
+    this.car = getCarById(car?.id || 'maruti-baleno');
     this.interiorId = interiorId || this.car.body.defaultInterior;
     this.paintHex = paintHex ?? 0xcf1c2e;
     this.eye = new THREE.Vector3(...this.car.cockpit.eye);

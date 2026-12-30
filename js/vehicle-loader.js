@@ -6,18 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { getPaint, getFinish, getWindowTint } from './catalog.js';
 
-export const AVAILABLE_GLB_MODELS = Object.freeze({
-  'volt-pulse-s': './assets/models/wedge.glb',
-  'kestrel-gtr': './assets/models/rally.glb',
-  'apex-strada': './assets/models/wedge.glb',
-  'vipera-rs': './assets/models/endurance.glb',
-  'solis-coupe': './assets/models/streamliner.glb',
-  'tempest-v10': './assets/models/hypercar.glb',
-  'obsidian-gt': './assets/models/endurance.glb',
-  'zenith-x9': './assets/models/hypercar.glb',
-  'eclipse-hyper': './assets/models/streamliner.glb',
-  'quantum-r': './assets/models/hypercar.glb',
-});
+export const AVAILABLE_GLB_MODELS = Object.freeze({});
 
 let _loader = null;
 function getLoader() {
